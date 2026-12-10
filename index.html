@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI采购与供应链策略平台 · v0.4（分析模型闭环 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261210x3">
+</head>
+<body>
+<div class="wrap">
+  <!-- 左侧抽屉式导航：默认收起 -->
+  <nav class="nav" id="nav">
+    <div class="nav-brand">
+      <div class="nav-logo">策</div>
+      <div>
+        <div class="nav-title">AI采购与供应链策略平台</div>
+        <div class="nav-sub">原型 · 演示数据</div>
+      </div>
+      <span class="info-dot" id="flowInfo" title="平台流程总览">!</span>
+    </div>
+    <div class="nav-toggle" id="navToggle">☰ <span>展开 / 收起导航</span></div>
+    <div class="nav-items" id="navItems">
+      <div class="nav-item" data-view="ai" data-tab=""><span class="nav-ico">◈</span><span class="nav-label">AI 工作空间</span></div>
+      <div class="nav-group">
+        <div class="nav-glabel">业务建模</div>
+        <div class="nav-item" data-view="datahub" data-tab="sources"><span class="nav-ico">◇</span><span class="nav-label">数据接入与治理</span></div>
+        <div class="nav-item" data-view="bizobj" data-tab="types"><span class="nav-ico">◇</span><span class="nav-label">业务对象建模</span></div>
+        <div class="nav-item" data-view="kgov" data-tab="entities"><span class="nav-ico">◇</span><span class="nav-label">知识图谱</span></div>
+        <div class="nav-item" data-view="analytics" data-tab="catalog"><span class="nav-ico">◇</span><span class="nav-label">分析模型</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-glabel">业务画像</div>
+        <div class="nav-item" data-view="profile" data-tab="sku"><span class="nav-ico">▤</span><span class="nav-label">SKU 画像</span></div>
+        <div class="nav-item" data-view="profile" data-tab="mat"><span class="nav-ico">▤</span><span class="nav-label">材料画像</span></div>
+        <div class="nav-item" data-view="profile" data-tab="sup"><span class="nav-ico">▤</span><span class="nav-label">供应商画像</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-glabel">策略管理</div>
+        <div class="nav-item" data-view="strategy" data-tab="sys"><span class="nav-ico">◎</span><span class="nav-label">策略体系</span></div>
+        <div class="nav-item" data-view="strategy" data-tab="par"><span class="nav-ico">◎</span><span class="nav-label">策略参数</span></div>
+        <div class="nav-item" data-view="strategy" data-tab="opt"><span class="nav-ico">◎</span><span class="nav-label">策略优化与审批</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-glabel">备料与执行</div>
+        <div class="nav-item" data-view="execution" data-tab="prep"><span class="nav-ico">◐</span><span class="nav-label">策略主动备料</span></div>
+        <div class="nav-item" data-view="execution" data-tab="exe"><span class="nav-ico">◐</span><span class="nav-label">采购执行</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-glabel">经营看板</div>
+        <div class="nav-item" data-view="dashboard" data-tab=""><span class="nav-ico">◱</span><span class="nav-label">采购经营看板</span></div>
+      </div>
+    </div>
+    <div class="nav-foot">演示数据 · 未连接真实 SAP<br>AI 规则式（未接大模型）</div>
+  </nav>
+
+  <div class="main">
+    <div class="topbar">
+      <h1 id="viewTitle">AI 辅助分析决策</h1>
+      <span class="crumb" id="crumb"></span>
+      <span class="spacer"></span>
+      <span class="chip demo">演示数据 · 未连接真实 SAP</span>
+      <span class="chip ai">AI 规则式（未接大模型）</span>
+      <span class="btn sm ghost" id="resetAi">清空对话</span>
+    </div>
+    <div class="view" id="view"></div>
+  </div>
+</div>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3 id="drawerTitle"></h3><span id="drawerTag"></span><span class="spacer"></span>
+    <span class="btn sm ghost" id="drawerClose">关闭</span>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<div class="modal-mask" id="modalMask"></div>
+<div class="modal" id="modal">
+  <div class="modal-head"><h3 id="modalTitle">从业务数据到智能决策与执行闭环</h3><span class="spacer"></span><span class="btn sm ghost" id="modalClose">关闭</span></div>
+  <div class="modal-body" id="modalBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/mock-data.js?v=20261210x3"></script>
+<script src="assets/models.js?v=20261210x3"></script>
+<script src="assets/biz-data.js?v=20261210x3"></script>
+<script src="assets/ui-core.js?v=20261210x3"></script>
+<script src="assets/views-ai.js?v=20261210x3"></script>
+<script src="assets/views-model.js?v=20261210x3"></script>
+<script src="assets/views-graph.js?v=20261210x3"></script>
+<script src="assets/views-modeling.js?v=20261210x3"></script>
+<script src="assets/model-lab.js?v=20261210x3"></script>
+<script src="assets/views-profile.js?v=20261210x3"></script>
+<script src="assets/views-strategy.js?v=20261210x3"></script>
+<script src="assets/views-execution.js?v=20261210x3"></script>
+<script src="assets/views-dashboard.js?v=20261210x3"></script>
+<script>
+(function () {
+  'use strict';
+  var U = window.U, M = window.MOCK;
+  var NAVKEY = 'psp_nav_open';
+  // 恢复上次视图与子页签
+  try {
+    var st = JSON.parse(localStorage.getItem('psp_state') || '{}');
+    if (st && st.view && U.viewDef(st.view)) { U.state.view = st.view; U.state.tab = st.tab || {}; }
+  } catch (e) { }
+  // 导航展开状态（默认收起）
+  var nav = U.$('#nav');
+  if (localStorage.getItem(NAVKEY) === '1') nav.classList.add('open');
+  U.$('#navToggle').onclick = function () {
+    nav.classList.toggle('open');
+    try { localStorage.setItem(NAVKEY, nav.classList.contains('open') ? '1' : '0'); } catch (e) { }
+  };
+  // 导航点击
+  U.$('#navItems').onclick = function (e) {
+    var it = e.target.closest('.nav-item'); if (!it) return;
+    U.go(it.dataset.view || 'ai', it.dataset.tab ? { tab: it.dataset.tab } : {});
+  };
+  // 抽屉
+  U.$('#drawerClose').onclick = U.closeDrawer;
+  U.$('#drawerMask').onclick = U.closeDrawer;
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') U.closeDrawer(); });
+  U.$('#resetAi').onclick = function () { if (window.U.aiReset) { window.U.aiReset(); U.toast('已清空对话与任务上下文（演示数据不变）'); } };
+  // 左上角「!」：平台流程总览（所有页面可用；不改变导航位置，不清空当前状态）
+  U.$('#flowInfo').onclick = function () { U.modal({ title: '从业务数据到智能决策与执行闭环', body: U.flowOverview(), width: 'min(720px, 92vw)' }); };
+  U.$('#modalClose').onclick = U.closeModal;
+  U.$('#modalMask').onclick = U.closeModal;
+  // 首页启动
+  U.go(U.state.view, {});
+  console.log('[原型自检] 数据源 MOCK：', {
+    SKU: M.SKUS.length, 材料: M.MATERIALS.length, 供应商: M.SUPPLIERS.length, 工厂: M.FACTORIES.length,
+    采购订单: M.POS.length, 委外订单: M.WOS.length, PR: M.PRS.length, 台账行: M.LEDGER.length,
+    正式策略: M.STRATEGIES.length, 候选策略: M.CANDIDATES.length, 风险案例: M.RISKS.length,
+    图谱节点: M.GRAPH.nodes.length, 图谱关系: M.GRAPH.edges.length
+  });
+})();
+</script>
+</body>
+</html>
