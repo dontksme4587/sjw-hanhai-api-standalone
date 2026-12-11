@@ -621,11 +621,37 @@ console.log('== 信息分层与关联指向（v0.12） ==');
   ck((mod.split('U.chain(').length - 1) >= 3, '业务对象建模与数据接入：新增任务链与数据链路指向');
   ck((model.split('U.statBar(').length - 1) >= 2 && (eng.split('U.statBar(').length - 1) >= 5 && (mod.split('U.statBar(').length - 1) >= 4,
     '大 KPI 卡改为轻量统计行（model-lab ≥2 / views-engines ≥5 / views-modeling ≥4）');
-  ck(html.indexOf('v0.12（信息密度弱化') >= 0 && html.indexOf('?v=20261211g1') >= 0, 'index.html 标题与资源版本号已更新为 v0.12');
+  ck(/v0\.1[0-9]（/.test(html) && /assets\/theme\.css\?v=\d{8}[a-z]\d/.test(html), 'index.html 标题与资源版本号已随版本递增更新');
   ck((html.match(/nav-gico"><svg/g) || []).length === 6 && (html.match(/nav-ico"><svg/g) || []).length === 1,
     '导航图标统一为内联 SVG 线性描边风格（6 个分组 + 1 个首项）');
   ck(['>◇<', '>▲<', '>▤<', '>◆<', '>◐<', '>◱<', '>◈<'].every(function (s) { return html.indexOf(s) < 0; }),
     '旧字符图标（◇ ▲ ▤ ◆ ◐ ◱ ◈）已全部移除，不再出现「图标语义不匹配 / 风格杂乱」');
   ck(/\.nav-ico svg,\.nav-gico svg\{[^}]*fill:none[^}]*stroke-width:1\.7/.test(css), '线性描边统一样式已定义（fill:none + stroke-width:1.7 + 圆头圆角）');
   console.log('  —— v0.12 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.13 新增：图谱可视化交互优化 + 三引擎页精简 自检 ---------------- */
+console.log('== 图谱交互与页面精简（v0.13） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var eng = R('views-engines.js'), css = R('theme.css'), html = R('../index.html');
+
+  ck(!/nav-foot/.test(html.replace(/\.nav-foot\{[^}]*\}/g, '')), '左侧栏底部重复状态标签（演示数据 / AI 规则式）已移除，仅保留顶栏右侧一处');
+  ck(!/\.nav-foot\{/.test(css) || html.indexOf('class="nav-foot"') < 0, '侧栏底部 nav-foot 元素不再渲染');
+  ck((eng.match(/strip\(true\)/g) || []).length === 0, '三引擎三个页面已移除递进状态卡（strip）与说明块');
+  ck(/function strip\(/.test(eng) && /function kgViz\(/.test(eng), '原有 strip / kgViz 定义保留（未删代码，仅不再挂到页面）');
+  ck(/function kgViz2\(/.test(eng) && /tab === 'viz' \? kgViz2\(\)/.test(eng), '图谱可视化与查询页启用新的交互式实现 kgViz2');
+  ck(/data-kgv-node/.test(eng) && /data-kgv-edge/.test(eng), '画布节点 / 连线可点击（选中节点或关系）');
+  ck(/data-kgv-reset/.test(eng) && /data-kgv-jump/.test(eng) && /data-kgv-drawer/.test(eng),
+    '提供「重置视角」按钮、明细表对端节点可点聚焦、可打开对象画像');
+  ck(/data-kgv-src/.test(eng) && /data-kgv-pend/.test(eng) && /data-kgv-kw/.test(eng) && /data-kgv-termsrc/.test(eng) && /data-kgv-termstate/.test(eng),
+    '画布顶部与明细表均有「来源类型 / 仅待确认」筛选，明细表支持关键词搜索');
+  ck(/kgv-legend/.test(eng) && /\.kgv-legend\{/.test(css) && /\.kgv-stage\{/.test(css) && /\.kgv-lb\{/.test(css),
+    '图例栏（关系来源 + 实线/虚线线型）固定在画布右上角，节点标签有描边防压线');
+  ck(/<title>/.test(eng) && /function kgvName\(/.test(eng) && /function kgvType\(/.test(eng),
+    '节点与连线带悬浮提示（完整名称 / 实体类型 / 关系数 / 依据）');
+  ck(/opacity="\.3"/.test(eng), '选中节点后未关联节点适当淡化（dim）');
+  ck(html.indexOf('v0.13（图谱交互优化') >= 0 && html.indexOf('?v=20261211h1') >= 0, 'index.html 标题与资源版本号已更新为 v0.13');
+  console.log('  —— v0.13 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

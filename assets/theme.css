@@ -148,6 +148,24 @@ body{
 
 .note-line{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink-3)}
 
+/* ---------------- v0.13 图谱可视化（交互式实例层画布） ---------------- */
+.kgv-stage{position:relative;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);padding:8px}
+.kgv-canvas{display:block;width:100%;height:330px}
+.kgv-node{cursor:pointer;transition:opacity var(--t)}
+.kgv-node:hover circle{stroke:var(--brand);stroke-width:2.2}
+.kgv-lb{font-size:11.5px;fill:var(--ink-2);paint-order:stroke;stroke:#f7f9fc;stroke-width:3;stroke-linejoin:round}
+.kgv-lb.sel{font-size:12.5px;font-weight:700;fill:var(--brand-deep)}
+.kgv-edge{cursor:pointer;transition:stroke-width var(--t),opacity var(--t)}
+.kgv-edge:hover{stroke-width:3}
+.kgv-legend{position:absolute;right:12px;top:12px;background:rgba(255,255,255,.94);border:1px solid var(--line);
+  border-radius:10px;padding:9px 11px;box-shadow:var(--sh-1);font-size:11.5px;color:var(--ink-2)}
+.kgv-legend .lg-t{font-size:10.5px;color:var(--ink-3);margin:0 0 4px;letter-spacing:.4px}
+.kgv-legend .lg-t:not(:first-child){margin-top:7px}
+.kgv-legend .lg-r{display:flex;align-items:center;gap:6px;line-height:1.75;white-space:nowrap}
+.kgv-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;flex:0 0 11px}
+.kgv-legend .lg-solid,.kgv-legend .lg-dash{width:16px;height:0;flex:0 0 16px;border-radius:0;border-top:2.4px solid #8e9bb0}
+.kgv-legend .lg-dash{border-top-style:dashed}
+
 /* ---------------- 主工作区 ---------------- */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 .topbar{display:flex;align-items:center;gap:12px;padding:10px 18px;background:rgba(255,255,255,.72);

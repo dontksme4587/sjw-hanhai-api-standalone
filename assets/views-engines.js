@@ -110,7 +110,7 @@
         '职责：<b>统一管理平台所有数据接入与数据处理 JOB</b>（从「数据接入与治理」中独立出来）。输出＝可供后续业务处理使用的<b>实际数据及其版本</b>。<br><br>' +
         '<b>严格递进</b>：数据引擎完成并产生有效数据版本 → 指标引擎才能计算 → 知识图谱引擎才能构建 / 更新 → 分析模型与策略才可基于<b>已构建且有效</b>的图谱开展分析。上游未就绪时下游必须标记阻塞，不得冒充有效结果。<br><br>' +
         '<b>信息分层</b>：首屏保留 JOB 状态、失败项与最近运行；连接配置、增量水位、限流、执行日志按需展开。') +
-        strip(true) + tabs(tab, DE_TABS) + body;
+        tabs(tab, DE_TABS) + body;
     },
     after: function (host, p, tab) {
       U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('dataengine', { tab: t.dataset.tab }); }; });
@@ -231,7 +231,7 @@
         '职责：基于<b>已建模的业务对象及其属性</b>，把原始业务数据转换为可计算、可复用的业务指标。<b>上游数据未就绪时，对应指标保持「未就绪」</b>，不参与图谱构建。<br><br>' +
         '<b>语义要求</b>：指标之间的关系不能全部视为计算依赖——计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注语义与来源依据，<b>相关性不等于因果</b>。<br><br>' +
         '<b>信息分层</b>：首屏保留指标目录、就绪状态与关键依赖异常；指标公式、计算过程、完整依赖与版本进入详情。') +
-        strip(true) + tabs(tab, ME_TABS) + body;
+        tabs(tab, ME_TABS) + body;
     },
     after: function (host, p, tab) {
       U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('metricengine', { tab: t.dataset.tab }); }; });
@@ -295,7 +295,7 @@
 
   /* ============================ 3. 知识图谱引擎 ============================ */
   var KG_TABS = [{ id: 'build', label: '图谱构建任务' }, { id: 'nodes', label: '节点构成' }, { id: 'rels', label: '关系定义与实例' }, { id: 'viz', label: '图谱可视化与查询' }, { id: 'checks', label: '构建检查' }, { id: 'verlog', label: '版本与日志' }];
-  var KG_F = { pick: 'mat|M001' };
+  var KG_F = { pick: 'mat|M001', sel: null, edge: null, src: '', pend: false, kw: '', _t: null };
 
   function kgBuild() {
     var gm = ENG.graphModel();
@@ -421,6 +421,170 @@
           : '<div class="tbl-cap">该对象暂无适用的共建策略（可在「策略共建」中形成并发布）。</div>';
       })();
   }
+  /* ============ v0.13：图谱可视化与查询 —— 交互式实例层画布（节点聚焦 / 图例 / 筛选 / 联动） ============ */
+  var KG_SRC_C = { '主数据关系': '#2563eb', '交易形成关系': '#0f8f6c', '规则推导关系': '#8e7cc3', 'AI推测关系': '#c02626' };
+  function kgvName(id) {
+    if (B.MAT_MAP[id]) return B.MAT_MAP[id].name;
+    if (B.SKU_MAP[id]) return B.SKU_MAP[id].name;
+    if (B.SUP_MAP[id]) return B.SUP_MAP[id].name;
+    var n = B.GRAPH.nodes.filter(function (x) { return x.id === id; })[0];
+    return n ? (n.label || id) : '';
+  }
+  function kgvType(id) {
+    if (B.MAT_MAP[id]) return '材料';
+    if (B.SKU_MAP[id]) return 'SKU';
+    if (B.SUP_MAP[id]) return '供应商';
+    var n = B.GRAPH.nodes.filter(function (x) { return x.id === id; })[0];
+    return n ? (n.type || '对象') : '对象';
+  }
+  function kgvEdges(id) { return B.GRAPH.edges.filter(function (e) { return e.from === id || e.to === id; }); }
+  function kgViz2() {
+    var gm = ENG.graphModel();
+    var p = (KG_F.pick || 'mat|M001').split('|'), kind = p[0], code = p[1];
+    var opts = ['mat|M001', 'mat|M003', 'sku|NB-A16', 'sup|S01', 'sup|S07'].map(function (x) {
+      var k = x.split('|')[0], c = x.split('|')[1];
+      return '<option value="' + x + '"' + (x === KG_F.pick ? ' selected' : '') + '>' + U.esc(({ mat: '材料', sku: 'SKU', sup: '供应商' })[k] + ' ' + c + ' ' + kgvName(c)) + '</option>';
+    }).join('');
+    var selId = KG_F.sel || code, isReset = !KG_F.sel;
+    var all = kgvEdges(selId);
+    var srcF = KG_F.src || '', pend = !!KG_F.pend;
+    var rels = all.filter(function (e) {
+      if (srcF && e.srcType !== srcF) return false;
+      if (pend && e.status === '有效') return false;
+      return true;
+    });
+    var srcStat = {}; all.forEach(function (e) { srcStat[e.srcType] = (srcStat[e.srcType] || 0) + 1; });
+    var pendN = all.filter(function (e) { return e.status !== '有效'; }).length;
+
+    /* 画布：中心＝当前聚焦节点，外围＝其关系对端（最多 14 个） */
+    var W = 900, H = 330, cx = W / 2, cy = H / 2 + 4, R = 116;
+    var pos = {}; pos[selId] = [cx, cy];
+    var show = rels.slice(0, 14);
+    show.forEach(function (e, i) {
+      var other = e.from === selId ? e.to : e.from;
+      if (pos[other]) return;
+      var a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(1, Math.min(14, show.length));
+      pos[other] = [cx + Math.cos(a) * R, cy + Math.sin(a) * R];
+    });
+    var nb = {}; all.forEach(function (e) { nb[e.from === selId ? e.to : e.from] = 1; });
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="kgv-canvas" preserveAspectRatio="xMidYMid meet">';
+    show.forEach(function (e, i) {
+      var a = pos[selId], b = pos[e.from === selId ? e.to : e.from]; if (!a || !b) return;
+      var conf = e.status !== '有效', isSelEdge = KG_F.edge === i;
+      svg += '<line class="kgv-edge" data-kgv-edge="' + i + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) +
+        '" stroke="' + (KG_SRC_C[e.srcType] || '#8e9bb0') + '" stroke-width="' + (isSelEdge ? 3.2 : 1.6) + '" stroke-linecap="round"' +
+        (conf ? ' stroke-dasharray="5 4"' : '') + ' opacity="' + (isSelEdge ? 1 : (KG_F.edge === null ? .85 : .35)) + '">' +
+        '<title>' + U.esc(e.from + ' → ' + e.to + '｜' + e.rel + '｜' + e.srcType + '｜' + e.status + '｜依据：' + (e.basis || e.src)) + '</title></line>';
+    });
+    Object.keys(pos).forEach(function (id) {
+      var q = pos[id], isSel = id === selId, linked = !!nb[id], r = isSel ? 21 : 13;
+      svg += '<g class="kgv-node' + (isSel ? ' sel' : '') + '" data-kgv-node="' + U.esc(id) + '"' + (isSel || linked ? '' : ' opacity=".3"') +
+        ' transform="translate(' + q[0].toFixed(1) + ',' + q[1].toFixed(1) + ')">' +
+        '<circle r="' + r + '" fill="' + (isSel ? '#e8f0ff' : '#fff') + '" stroke="' + (isSel ? '#2563eb' : '#9fb0c9') + '" stroke-width="' + (isSel ? 2.6 : 1.2) + '"/>' +
+        '<text class="kgv-lb' + (isSel ? ' sel' : '') + '" y="' + (r + 15) + '" text-anchor="middle">' + U.esc(id) + '</text>' +
+        '<title>' + U.esc(id + ' ' + kgvName(id) + '｜' + kgvType(id) + '｜关系实例 ' + kgvEdges(id).length + ' 条') + '</title></g>';
+    });
+    svg += '</svg>';
+
+    var legend = '<div class="kgv-legend"><div class="lg-t">关系来源</div>' +
+      Object.keys(KG_SRC_C).map(function (k) { return '<div class="lg-r"><i style="background:' + KG_SRC_C[k] + '"></i>' + U.esc(k) + '</div>'; }).join('') +
+      '<div class="lg-t">线型</div><div class="lg-r"><i class="lg-solid"></i>实线＝已确认</div><div class="lg-r"><i class="lg-dash"></i>虚线＝待确认</div></div>';
+
+    var bar = '<div class="filters" style="flex-wrap:wrap"><label class="ob-k">对象查询</label><select id="kg-pick" data-kgv-pick>' + opts + '</select>' +
+      '<label class="ob-k">来源类型</label><select data-kgv-src>' +
+      ['', '主数据关系', '交易形成关系', '规则推导关系', 'AI推测关系'].map(function (x) { return '<option value="' + x + '"' + (srcF === x ? ' selected' : '') + '>' + (x || '全部') + '</option>'; }).join('') + '</select>' +
+      '<select data-kgv-pend><option value="0"' + (pend ? '' : ' selected') + '>状态：全部</option><option value="1"' + (pend ? ' selected' : '') + '>仅看待确认</option></select>' +
+      '<span class="btn sm ghost" data-kgv-reset>重置视角（回到 ' + U.esc(code) + '）</span>' +
+      '<span class="ev-note">点击节点＝聚焦该节点（其余淡化）｜点击连线＝查看关系｜图例在画布右上角</span></div>';
+
+    var kw = (KG_F.kw || '').toUpperCase();
+    var rows = rels.filter(function (e) {
+      if (!kw) return true;
+      var other = e.from === selId ? e.to : e.from;
+      return ((other + ' ' + kgvName(other)) + (e.basis || '') + (e.src || '') + e.rel).toUpperCase().indexOf(kw) >= 0;
+    });
+    var detail = '<div class="grid c2" style="margin-top:12px">' +
+      '<div><div class="mini-h">对象节点 · ' + U.esc(selId) + (isReset ? '（中心）' : '（已聚焦）') + '</div>' +
+      U.table({ head: ['项', '内容'], cls: 'compact', rows: [
+        ['节点', selId + ' ' + (kgvName(selId) || '')], ['实体类型', kgvType(selId)],
+        ['关系实例数', all.length], ['其中待确认', pendN],
+        ['来源类型统计', Object.keys(srcStat).map(function (k) { return k + ' ' + srcStat[k]; }).join(' · ') || '—']
+      ] }) +
+      (B.MAT_MAP[selId] || B.SKU_MAP[selId] || B.SUP_MAP[selId]
+        ? '<div class="actions"><span class="btn sm ghost" data-kgv-drawer="' + U.esc(selId) + '">打开对象画像</span></div>' : '') +
+      '</div><div><div class="mini-h">关系实例明细（通过图谱获取）<span class="ev-note" style="margin-left:8px">共 ' + rels.length + ' 条' + (srcF || pend || kw ? '（已筛选）' : '') + '</span></div>' +
+      '<div class="filters" style="margin-bottom:6px"><input data-kgv-kw placeholder="搜索对端节点编号 / 依据 / 关系" value="' + U.esc(KG_F.kw || '') + '" style="flex:1;min-width:180px">' +
+      '<select data-kgv-termsrc><option value="">来源类型：全部</option>' + Object.keys(KG_SRC_C).map(function (k) { return '<option value="' + k + '"' + (srcF === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
+      '<select data-kgv-termstate><option value="0">状态：全部</option><option value="1"' + (pend ? ' selected' : '') + '>仅待确认</option></select></div>' +
+      U.table({ head: ['关系', '方向', '对端节点', '来源类型', '依据', '状态'],
+        rows: rows.slice(0, 14).map(function (e) {
+          var other = e.from === selId ? e.to : e.from;
+          var basis = String(e.basis || e.src || '');
+          return [e.rel, e.from === selId ? '→' : '←',
+            '<span class="ev-btn" data-kgv-jump="' + U.esc(other) + '">' + U.esc(other) + ' ' + U.esc(kgvName(other)) + '</span>',
+            e.srcType,
+            '<span title="' + U.esc(basis) + '">' + U.esc(basis.slice(0, 26)) + (basis.length > 26 ? '…' : '') + '</span>',
+            e.status];
+        }), raw: true, note: '共 ' + rels.length + ' 条｜对端节点可点击聚焦；「依据」列悬停看全文；图谱是可查询、可追溯的业务知识结构' }) +
+      '</div></div>';
+
+    return bar + '<div class="kgv-stage">' + svg + legend + '</div>' +
+      '<div class="tbl-cap">实例层（业务对象 + 关系实例）：当前中心 <b>' + U.esc(selId) + '</b>，展示 ' + show.length + ' 条关系实例' + (srcF || pend ? '（已筛选）' : '') + '；虚线＝待确认，不得与已确认事实混用。</div>' +
+      detail +
+      '<div class="mini-h">指标节点与取值（模型分析必须通过图谱获取）</div>' +
+      U.table({ head: ['指标节点', '名称', '归属对象类型', '当前值', '单位', '状态'],
+        rows: ENG.metrics().filter(function (m) { return m.objs.indexOf(kind === 'sup' ? 'sup' : kind) >= 0; }).map(function (m) {
+          var v = ENG.metricValue(m.id, code);
+          return [m.id, m.name, m.objs.map(function (o) { return ({ sup: '供应商', mat: '材料', sku: 'SKU' })[o]; }).join('/'),
+            v === null ? '—（' + (ENG.metricReady(m.id) ? '该对象无值' : '指标未就绪') + '）' : U.num(v, 2), m.unit,
+            ENG.metricReady(m.id) ? U.statusTag('正常') : U.statusTag('缺失')];
+        }), raw: true, note: '模型只能通过图谱获得这些指标节点及其关系，不能绕过图谱直接读取指标' }) +
+      '<div class="mini-h">适用策略节点</div>' +
+      (function () {
+        var se = ENG.strategyEdges().filter(function (e) { return e.to === code; });
+        var nodes = ENG.strategyNodes();
+        return se.length ? U.table({ head: ['策略节点', '策略名称', '关系', '状态', '来源'], rows: se.map(function (e) {
+          var n = nodes.filter(function (x) { return x.id === e.from; })[0] || { label: '', meta: {} };
+          return [e.from, n.label, e.rel, e.status, e.src];
+        }), note: '共 ' + se.length + ' 个共建策略覆盖该对象；策略停用后关系自动标记「已失效」' })
+          : '<div class="tbl-cap">该对象暂无适用的共建策略（可在「策略共建」中形成并发布）。</div>';
+      })();
+  }
+
+  /* v0.13：图谱可视化页交互（document 级委托；状态存 KG_F，重绘走 U.paintView） */
+  (function () {
+    function hit(e, s) { var el = e.target.closest ? e.target.closest(s) : null; var v = U.$('#view'); return (el && v && v.contains(el)) ? el : null; }
+    document.addEventListener('click', function (e) {
+      var el;
+      if ((el = hit(e, '[data-kgv-node]'))) { KG_F.sel = el.dataset.kgvNode; KG_F.edge = null; U.paintView(); return; }
+      if ((el = hit(e, '[data-kgv-edge]'))) { KG_F.edge = +el.dataset.kgvEdge; U.paintView(); return; }
+      if ((el = hit(e, '[data-kgv-reset]'))) { KG_F.sel = null; KG_F.edge = null; U.paintView(); return; }
+      if ((el = hit(e, '[data-kgv-jump]'))) { KG_F.sel = el.dataset.kgvJump; KG_F.edge = null; U.paintView(); return; }
+      if ((el = hit(e, '[data-kgv-drawer]'))) {
+        var id = el.dataset.kgvDrawer;
+        if (U.openProfile) U.openProfile(B.MAT_MAP[id] ? 'mat' : (B.SKU_MAP[id] ? 'sku' : 'sup'), id); else U.toast('该对象暂无画像入口');
+        return;
+      }
+    });
+    document.addEventListener('change', function (e) {
+      var t = e.target; if (!t || !t.hasAttribute) return;
+      var v = U.$('#view'); if (!(v && v.contains(t))) return;
+      if (t.hasAttribute('data-kgv-pick')) { KG_F.pick = t.value; KG_F.sel = null; KG_F.edge = null; U.paintView(); }
+      else if (t.hasAttribute('data-kgv-src') || t.hasAttribute('data-kgv-termsrc')) { KG_F.src = t.value; U.paintView(); }
+      else if (t.hasAttribute('data-kgv-pend') || t.hasAttribute('data-kgv-termstate')) { KG_F.pend = t.value === '1'; U.paintView(); }
+    });
+    document.addEventListener('input', function (e) {
+      var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-kgv-kw')) return;
+      var v = U.$('#view'); if (!(v && v.contains(t))) return;
+      KG_F.kw = t.value;
+      clearTimeout(KG_F._t);
+      KG_F._t = setTimeout(function () {
+        U.paintView();
+        var el = U.$('[data-kgv-kw]'); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) { } }
+      }, 340);
+    });
+  })();
+
   function kgChecks() {
     var c = ENG.graphChecks();
     return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-krun="JOB-K03">模拟校验</span>' +
@@ -451,12 +615,12 @@
     render: function (p, tab) {
       tab = tab || 'build';
       var g = ENG.currentGraph();
-      var body = tab === 'build' ? kgBuild() : tab === 'nodes' ? kgNodes() : tab === 'rels' ? kgRels() : tab === 'viz' ? kgViz() : tab === 'checks' ? kgChecks() : kgVerLog();
+      var body = tab === 'build' ? kgBuild() : tab === 'nodes' ? kgNodes() : tab === 'rels' ? kgRels() : tab === 'viz' ? kgViz2() : tab === 'checks' ? kgChecks() : kgVerLog();
       return head('知识图谱引擎', '把业务对象、对象关系与指标组织成统一知识网络（当前 ' + g.v + ' · ' + g.status + '）。', [U.tag('三引擎', 'b'), U.tag('三级推进', 'b'), DEMO, SIM],
         '职责：把<b>业务对象、对象关系、指标及指标关系</b>组织成统一的业务知识网络。图谱管理与可视化属于本引擎内部功能，<b>不额外建设重复的独立入口</b>。<br><br>' +
         '<b>关系语义</b>：对象关系 / 指标计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注；<b>不得把相关性自动表达为因果关系</b>。<br><br>' +
         '<b>信息分层</b>：首屏保留当前图谱版本、构建状态与节点 / 关系计数；节点明细、关系明细、版本记录与构建日志进入二级详情。') +
-        strip(true) + tabs(tab, KG_TABS) + body;
+        tabs(tab, KG_TABS) + body;
     },
     after: function (host, p, tab) {
       U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('kgengine', { tab: t.dataset.tab }); }; });
