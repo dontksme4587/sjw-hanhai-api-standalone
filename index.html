@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI采购与供应链策略平台 · v0.4（分析模型闭环 · 演示数据）</title>
-<link rel="stylesheet" href="assets/theme.css?v=20261210x3">
+<title>AI采购与供应链策略平台 · v0.6（三引擎体系 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261211z1">
 </head>
 <body>
 <div class="wrap">
@@ -25,8 +25,12 @@
         <div class="nav-glabel">业务建模</div>
         <div class="nav-item" data-view="datahub" data-tab="sources"><span class="nav-ico">◇</span><span class="nav-label">数据接入与治理</span></div>
         <div class="nav-item" data-view="bizobj" data-tab="types"><span class="nav-ico">◇</span><span class="nav-label">业务对象建模</span></div>
-        <div class="nav-item" data-view="kgov" data-tab="entities"><span class="nav-ico">◇</span><span class="nav-label">知识图谱</span></div>
-        <div class="nav-item" data-view="analytics" data-tab="catalog"><span class="nav-ico">◇</span><span class="nav-label">分析模型</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-glabel">三引擎（严格递进）</div>
+        <div class="nav-item" data-view="dataengine" data-tab="jobs"><span class="nav-ico">▲</span><span class="nav-label">数据引擎 <em>一级</em></span></div>
+        <div class="nav-item" data-view="metricengine" data-tab="catalog"><span class="nav-ico">▲</span><span class="nav-label">指标引擎 <em>二级</em></span></div>
+        <div class="nav-item" data-view="kgengine" data-tab="build"><span class="nav-ico">▲</span><span class="nav-label">知识图谱引擎 <em>三级</em></span></div>
       </div>
       <div class="nav-group">
         <div class="nav-glabel">业务画像</div>
@@ -35,7 +39,8 @@
         <div class="nav-item" data-view="profile" data-tab="sup"><span class="nav-ico">▤</span><span class="nav-label">供应商画像</span></div>
       </div>
       <div class="nav-group">
-        <div class="nav-glabel">策略管理</div>
+        <div class="nav-glabel">分析与策略（知识应用层）</div>
+        <div class="nav-item" data-view="analytics" data-tab="catalog"><span class="nav-ico">◆</span><span class="nav-label">分析模型</span></div>
         <div class="nav-item" data-view="strategy" data-tab="sys"><span class="nav-ico">◎</span><span class="nav-label">策略体系</span></div>
         <div class="nav-item" data-view="strategy" data-tab="par"><span class="nav-ico">◎</span><span class="nav-label">策略参数</span></div>
         <div class="nav-item" data-view="strategy" data-tab="opt"><span class="nav-ico">◎</span><span class="nav-label">策略优化与审批</span></div>
@@ -81,19 +86,21 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/mock-data.js?v=20261210x3"></script>
-<script src="assets/models.js?v=20261210x3"></script>
-<script src="assets/biz-data.js?v=20261210x3"></script>
-<script src="assets/ui-core.js?v=20261210x3"></script>
-<script src="assets/views-ai.js?v=20261210x3"></script>
-<script src="assets/views-model.js?v=20261210x3"></script>
-<script src="assets/views-graph.js?v=20261210x3"></script>
-<script src="assets/views-modeling.js?v=20261210x3"></script>
-<script src="assets/model-lab.js?v=20261210x3"></script>
-<script src="assets/views-profile.js?v=20261210x3"></script>
-<script src="assets/views-strategy.js?v=20261210x3"></script>
-<script src="assets/views-execution.js?v=20261210x3"></script>
-<script src="assets/views-dashboard.js?v=20261210x3"></script>
+<script src="assets/mock-data.js?v=20261211z1"></script>
+<script src="assets/models.js?v=20261211z1"></script>
+<script src="assets/biz-data.js?v=20261211z1"></script>
+<script src="assets/engines.js?v=20261211z1"></script>
+<script src="assets/ui-core.js?v=20261211z1"></script>
+<script src="assets/views-ai.js?v=20261211z1"></script>
+<script src="assets/views-model.js?v=20261211z1"></script>
+<script src="assets/views-graph.js?v=20261211z1"></script>
+<script src="assets/views-modeling.js?v=20261211z1"></script>
+<script src="assets/views-engines.js?v=20261211z1"></script>
+<script src="assets/model-lab.js?v=20261211z1"></script>
+<script src="assets/views-profile.js?v=20261211z1"></script>
+<script src="assets/views-strategy.js?v=20261211z1"></script>
+<script src="assets/views-execution.js?v=20261211z1"></script>
+<script src="assets/views-dashboard.js?v=20261211z1"></script>
 <script>
 (function () {
   'use strict';

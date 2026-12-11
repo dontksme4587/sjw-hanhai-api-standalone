@@ -293,6 +293,25 @@
   }
   /* ---------- 打开对象画像（抽屉） ---------- */
   var CUR = { detail: null, code: null, kind: null };
+  /* v0.6：多维雷达图（统一 10 分制 + 原始值 + 评分依据；实时读取已有指标结果与标签，不启动批量 JOB） */
+  function radarPane(kind, code) {
+    var E = global.ENG;
+    if (!E || !E.RADAR || !E.RADAR[kind]) return '';
+    var r = E.radar(kind, code);
+    var rows = r.dims.map(function (d) {
+      return [d.name, d.score + ' / 10',
+        d.parts.map(function (p) { return p.name + ' ' + (p.raw === null ? '—（依据不足）' : U.num(p.raw, 2) + (p.unit === 'CV' || p.unit === '0/1' ? '' : p.unit)) + (p.w !== 1 ? '（权重 ' + p.w + '）' : ''); }).join('；'),
+        d.parts.map(function (p) { return ({ up: '正向', down: '反向', band: '区间最优' })[p.dir] || '—'; }).join('/'),
+        d.rule];
+    });
+    return '<div class="card" style="margin-bottom:12px"><h3>多维画像雷达（统一 10 分制） ' + U.tag('评分可追溯', 'b') +
+      ' <span class="ev-btn" data-radarr="' + U.esc(kind) + '|' + U.esc(code) + '">评分规则与指标配置</span></h3>' +
+      '<div class="eng-split">' +
+      '<div>' + E.radarSvg(kind, code, 264) + '<div class="tbl-cap" style="text-align:center">综合 <b class="mono">' + r.overall + '</b> / 10（各维度等权平均）</div></div>' +
+      '<div>' + U.table({ head: ['评价维度', '10 分制', '原始业务指标值', '评分方向', '评分规则'], rows: rows,
+        note: '原始业务指标值同时保留（不只看分数）；评分由该指标在<b>同类型对象群体中的真实分布</b>与方向规则推导' }) + '</div></div>' +
+      '<div class="tbl-cap">画像优先<b>实时读取已有指标结果与分类标签</b>组合展示，不为打开画像启动批量计算 JOB；不同指标可能为正向 / 反向 / 区间最优，评分规则可配置、可解释、可追溯。</div></div>';
+  }
   function openDetail(kind, code) {
     var d = kind === 'sku' ? skuDetail(code) : (kind === 'mat' ? matDetail(code) : supDetail(code));
     CUR = { detail: d, code: code, kind: kind };
@@ -307,6 +326,7 @@
     var detailPane = '<div class="objbar"><div class="ob-main"><b>' + U.esc(code + ' ' + (obj.name || '')) + '</b><span>' + U.esc(typeLabel) + ' · 演示数据</span></div>' +
       '<div class="ob-side"><span class="ob-k">数据可信状态</span>' + U.trustTag(d.trust) +
       '<span class="ob-k">' + quick + '</span></div></div>' +
+      radarPane(kind, code) +
       global.MVIEW.detailSection(kind, code) +
       Object.keys(d.secs).map(function (k) { return '<div class="ev-sec" data-sec="' + U.esc(k) + '"><div class="k">' + U.esc(k) + ' <span class="ev-btn" data-pev="' + U.esc(k) + '">查看依据</span></div><div class="v">' + d.secs[k] + '</div></div>'; }).join('') +
       '<div class="ev-sec"><div class="k">局部关系图（知识图谱） <span class="ev-btn" data-pev="关系">查看关系来源</span></div><div class="v">' + U.graph(code, 2) + '</div></div>';
@@ -340,6 +360,21 @@
         return;
       }
       var pe = e.target.closest('[data-pev]');
+      var ra = e.target.closest('[data-radarr]');
+      if (ra) {
+        var a = ra.dataset.radarr.split('|'), k = a[0], c = a[1], E = global.ENG;
+        U.drawer({
+          title: U.esc('评分规则与指标配置 · ' + c), tag: U.tag('画像评分', 'b'),
+          body: U.table({ head: ['评价维度', '10 分制', '组成指标', '评分规则'], rows: E.radar(k, c).dims.map(function (d) {
+            return [d.name, d.score + ' / 10',
+              d.parts.map(function (p) { return p.id + ' ' + p.name + '（权重 ' + p.w + '）'; }).join('；'), d.rule];
+          }), note: '指标定义、计算公式与数据依赖在「三引擎 → 指标引擎」维护；本页评分只是指标的消费方，不重复定义口径' }) +
+            U.table({ head: ['评分依据明细', '方向 / 分布 / 公式'], rows: E.radar(k, c).dims.flatMap(function (d) {
+              return d.parts.map(function (p) { return [p.id + ' ' + p.name + (p.inadequate ? '（依据不足，按中性 5 分）' : ''), p.basis]; });
+            }), cls: 'compact', note: '任一评分都能回到「哪个指标、什么方向、在同类型对象中的分布区间、依据哪个公式」' })
+        });
+        return;
+      }
       if (pe) {
         var key = pe.dataset.pev, d = CUR.detail;
         if (!d) return;

@@ -5,7 +5,7 @@
  * ==========================================================================*/
 (function (global) {
   'use strict';
-  var U = global.U, B = global.MOCK, Z = global.BIZ;
+  var U = global.U, B = global.MOCK, Z = global.BIZ, ENG = global.ENG;
 
   function tabs(tab, list) {
     return '<div class="tabs">' + list.map(function (t) {
@@ -23,7 +23,9 @@
 
   /* ============================ 1. 数据接入与治理 ============================ */
   var DH_TABS = [{ id: 'sources', label: '数据源管理' }, { id: 'sap', label: 'SAP 连接配置' }, { id: 'objects', label: '数据对象管理' },
-    { id: 'mapping', label: '字段映射' }, { id: 'jobs', label: '数据同步任务' }, { id: 'quality', label: '数据质量治理' }];
+    { id: 'mapping', label: '字段映射' }, { id: 'quality', label: '数据质量治理' }];
+  var DE_PTR = '<div class="tip" style="margin-bottom:10px">本模块只做<b>数据接入前的基础配置与质量治理</b>；<b>数据同步任务已独立到「三引擎 → 数据引擎」</b>（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。' +
+    '<div class="actions" style="margin-top:8px"><span class="btn primary sm" data-heavy="1">前往 数据引擎 →</span></div></div>';
   var DH_F = { q: '' };
 
   function dhSources() {
@@ -58,12 +60,6 @@
       rowAttr: function (r) { return 'data-map="' + r[0] + '"'; }, clickCol: 0,
       note: '共 ' + Z.mappings.length + ' 条映射：有效 11 / 部分异常 3 / 未启用 1｜点击行查看详情' });
   }
-  function dhJobs() {
-    return U.table({ head: ['任务编码', '任务名称', '数据对象', '同步方式', '同步周期', '最近执行时间', '执行状态', '成功数量', '失败数量', '操作'],
-      rows: Z.jobs.map(function (j) { return [j.id, j.name, j.obj, j.mode, j.cycle, j.last, j.status, j.ok, j.fail,
-        '<span class="btn sm ghost" data-jobview="' + j.id + '">同步记录</span> <span class="btn sm primary" data-jobrun="' + j.id + '">模拟重新执行</span>']; }),
-      raw: true, note: '支持查看同步记录、异常详情与模拟重新执行（原型内模拟，不触发真实作业）' });
-  }
   function dhQuality() {
     var q = DH_F.q;
     var rows = Z.quality.filter(function (x) { return !q || x.cat === q; });
@@ -82,14 +78,14 @@
     render: function (p, tab) {
       tab = tab || 'sources';
       var body = tab === 'sources' ? dhSources() : tab === 'sap' ? dhSap() : tab === 'objects' ? dhObjects()
-        : tab === 'mapping' ? dhMapping() : tab === 'jobs' ? dhJobs() : dhQuality();
+        : tab === 'mapping' ? dhMapping() : dhQuality();
       var kpis = U.kpiRow([
         { label: '数据源', value: Z.datasources.length, sub: '正常 ' + Z.datasources.filter(function (d) { return d.status === '正常'; }).length + ' · 预警/异常 ' + Z.datasources.filter(function (d) { return d.status !== '正常'; }).length },
         { label: '数据对象', value: Z.objects.length, sub: '含外部输入的 FCST（不建计划功能）' },
         { label: '字段映射', value: Z.mappings.length, sub: '部分异常 3 · 未启用 1' },
-        { label: '同步任务', value: Z.jobs.length, sub: '成功 ' + Z.jobs.filter(function (j) { return j.status === '成功'; }).length + ' · 其他 ' + Z.jobs.filter(function (j) { return j.status !== '成功'; }).length }]);
-      return head('数据接入与治理', '职责：从 SAP 及其他外部系统获取数据，整理为平台可用的统一业务数据；<b>原型为模拟连接与模拟同步</b>。', [U.tag('业务建模', 'b'), DEMO]) +
-        tabs(tab, DH_TABS) + kpis + '<div style="margin-top:14px">' + body + '</div>' +
+        { label: '数据引擎 JOB', value: ENG.dataJobs().length, sub: '已迁至数据引擎 · 失败 ' + ENG.dataJobs().filter(function (j) { return j.status === '失败'; }).length }]);
+      return head('数据接入与治理', '职责：数据接入前的基础配置、数据源管理与<b>数据质量治理闭环</b>（问题发现 → 治理事项 → 人工处理 → 结果复核）；<b>原型为模拟连接</b>。', [U.tag('业务建模', 'b'), DEMO]) +
+        DE_PTR + tabs(tab, DH_TABS) + kpis + '<div style="margin-top:14px">' + body + '</div>' +
         '<div class="tbl-cap">口径：数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。</div>';
     },
     after: function (host, p, tab) {
@@ -112,14 +108,14 @@
             m[6] === '有效' ? '' : '异常项需业务确认后才能用于建模', U.tag(m[6], m[6] === '有效' ? 'ok' : 'warn'));
         };
       });
-      U.$$('[data-jobview]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); U.drawer({ title: '同步记录 · ' + b.dataset.jobview, tag: U.tag('同步记录（演示）', 'b'), body: U.table({ head: ['执行时间', '任务', '状态', '成功', '失败', '说明'], rows: Z.jobRuns.map(function (r) { return [r[0], r[1], r[2], r[3], r[4], r[5]]; }) }) }); }; });
-      U.$$('[data-jobrun]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var j = Z.runJob(b.dataset.jobrun); U.toast('已模拟重新执行 ' + j.name + '：' + j.status + '（成功 ' + j.ok + ' / 失败 ' + j.fail + '）'); U.paintView(); }; });
+      U.$$('[data-heavy]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); U.go('dataengine', { tab: 'jobs' }); }; });
       U.$$('[data-dqfix]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); Z.resolveQuality(b.dataset.dqfix); U.toast('已标记该质量问题为「已处理（演示）」'); U.paintView(); }; });
     }
   });
 
   /* ============================ 2. 业务对象建模 ============================ */
-  var BO_TABS = [{ id: 'types', label: '对象类型管理' }, { id: 'props', label: '对象属性管理' }, { id: 'sources', label: '数据来源关联' }, { id: 'validate', label: '对象建模验证' }];
+  var BO_TABS = [{ id: 'types', label: '对象类型管理' }, { id: 'props', label: '对象属性管理' }, { id: 'sources', label: '数据来源关联' },
+    { id: 'rel', label: '对象关系定义' }, { id: 'validate', label: '建模验证' }, { id: 'build', label: '实际建模' }];
   var BO_F = { sel: 'OBJ-MAT' };
   function boTypes() {
     return '<div class="grid c3">' + Z.objTypes.map(function (t) {
@@ -149,25 +145,95 @@
     return U.table({ head: ['对象', '属性', '来源系统 / 来源字段', '来源类型', '来源数据对象', '更新方式'],
       rows: rows, note: '共 ' + rows.length + ' 项属性来源关联（含 1 项未接入）｜用于追溯「一个业务属性的数据来自哪里」' });
   }
-  function boValidate() { return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" id="boRun">重新校验</span><span class="ev-note">校验属性完整性、来源明确性、映射有效性、重复冲突与建模符合度</span></div>' + U.table({ head: ['校验项', '结论', '结果'],
-    rows: Z.validate().map(function (c) { return [c[0], c[1], U.statusTag(c[2] === 'ok' ? '正常' : '预警')]; }), raw: true,
-    note: '校验不通过项不影响其他对象使用；未启用属性会在分析结论中按「依据不足」处理' }); }
+  function boRel() {
+    var rs = ENG.relStats();
+    var inst = [];
+    rs.forEach(function (r) { ENG.relInstances(r.id, 3).forEach(function (e) { inst.push([r.id + ' ' + r.name, e.from, e.rel, e.to, e.srcType, e.status, e.basis || e.src]); }); });
+    return '<div class="tip" style="margin-bottom:10px">必须区分 <b>关系定义</b>（建模阶段维护：允许存在什么样的关系）与 <b>关系实例</b>（现实业务数据中实际存在的关系）。' +
+      '关系定义在<b>业务建模</b>阶段维护；关系实例由<b>实际建模</b>与数据接入形成；知识图谱引擎负责把真实关系实例组织为可查询的图谱。</div>' +
+      U.table({ head: ['关系定义', '起点 → 终点', '方向', '适用范围', '关系属性', '约束', '图谱实际实例', '来源类型', '操作'],
+        rows: rs.map(function (r) {
+          return [r.id + ' ' + r.name, r.from + ' → ' + r.to, r.dir, r.scope, r.props, r.constraint, r.graph,
+            r.srcKind, '<span class="btn sm ghost" data-brelrun="' + r.id + '">实例明细</span>'];
+        }), raw: true,
+        note: '共 ' + rs.length + ' 条关系定义｜实例数以图谱实际边数为准；不一致处见「知识图谱引擎 → 关系定义与实例」' }) +
+      '<div class="mini-h">关系实例抽样（每类前 3 条）</div>' +
+      U.table({ head: ['关系定义', '起点', '关系', '终点', '来源类型', '状态', '业务依据'], rows: inst,
+        note: '关系实例带来源类型、适用范围、有效期、状态与业务依据；AI 推测关系标「待确认」，不得与已确认事实混用' });
+  }
+  function boBuild() {
+    var cur = ENG.bmState(), runs = ENG.bmRuns();
+    var curRun = runs.filter(function (r) { return r.current; })[0] || {};
+    var fail = runs.filter(function (r) { return r.status === '失败'; });
+    return U.kpiRow([{ label: '当前有效模型', value: cur.current, sub: '基于数据版本 ' + (curRun.dataVer || '—') + '（数据截止 ' + (curRun.deadline || '—') + '）' },
+      { label: '触发方式', value: cur.schedule, sub: '支持后台定时执行与手动触发' },
+      { label: '建模历史', value: runs.length + ' 次', sub: '成功 ' + runs.filter(function (r) { return r.status === '成功'; }).length + ' · 失败 ' + fail.length },
+      { label: '最近一次失败', value: fail.length ? fail[0].at : '无', sub: fail.length ? '未覆盖上一次有效模型' : '—' }]) +
+      '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-bmbuild="1">手动执行建模</span>' +
+      '<span class="ev-note">实际建模：按已定义对象与关系执行建模，形成实际业务对象数据与关系实例，并记录建模时间 / 对象范围 / 数据来源 / 数据版本 / 数据截止时间</span></div>' +
+      U.table({ head: ['建模时间', '触发方式', '对象范围', '关系实例', '数据来源', '数据版本', '数据截止', '状态', '操作'],
+        rows: runs.map(function (r, i) {
+          return [r.at, r.mode, r.objs, r.rels, r.source, r.dataVer, r.deadline, r.status === '成功' ? U.statusTag(r.current ? '正常' : '已完成') : U.statusTag('失败'),
+            '<span class="btn sm ghost" data-bmrun="' + i + '">详情</span>'];
+        }), raw: true,
+        note: '⚠ <b>建模验证通过 ≠ 已完成实际建模</b>；定时重建失败时不得直接覆盖上一次有效模型，历史建模记录全部保留' });
+  }
+  function boValidate() {
+    var c = ENG.bmChecks();
+    return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" id="boRun">重新校验</span>' +
+      '<span class="btn ghost sm" data-gobuild="1">前往「实际建模」→</span>' +
+      '<span class="ev-note">校验：启用属性 / 数据来源关联 / 源数据接入 / 实际数据获取 / 关系定义必要条件 / 影响建模的缺失项</span></div>' +
+      U.table({ head: ['校验项', '结论', '状态', '定位 / 处理'], rows: c.map(function (x) { return [x.item, x.result, U.statusTag(x.state), x.locate]; }), raw: true,
+        note: '通过 ' + c.filter(function (x) { return x.state === '通过'; }).length + ' 项 · 告警 ' + c.filter(function (x) { return x.state === '警告' || x.state === '预警'; }).length + ' 项 · 待处理 ' + c.filter(function (x) { return x.state === '待处理'; }).length + ' 项｜<b>验证通过不代表已完成实际建模</b>，两者状态必须分开（见「实际建模」）' }) +
+      '<div class="mini-h">既有数据 / 对象校验（业务建模口径）</div>' +
+      U.table({ head: ['校验项', '结论', '结果'], rows: Z.validate().map(function (x) { return [x[0], x[1], U.statusTag(x[2] === 'ok' ? '正常' : '预警')]; }), raw: true,
+        note: '校验不通过项不影响其他对象使用；未启用属性会在分析结论中按「依据不足」处理' });
+  }
 
   U.register('bizobj', {
     title: '业务对象建模', crumb: 'AI采购与供应链策略平台 · 业务建模 · 业务对象建模',
     tabs: BO_TABS,
     render: function (p, tab) {
       tab = tab || 'types';
-      var body = tab === 'types' ? boTypes() : tab === 'props' ? boProps() : tab === 'sources' ? boSources() : boValidate();
-      return head('业务对象建模', '职责：定义平台如何认识企业中的业务对象，把外部系统数据转化为<b>统一的业务对象与属性语义</b>（不是复制 SAP 表结构）。', [U.tag('业务建模', 'b'), DEMO]) +
+      var body = tab === 'types' ? boTypes() : tab === 'props' ? boProps() : tab === 'sources' ? boSources()
+        : tab === 'rel' ? boRel() : tab === 'validate' ? boValidate() : boBuild();
+      return head('业务对象建模', '职责：定义平台如何认识企业中的业务对象——对象类型 / 属性 / 数据来源 / <b>对象关系定义</b> / 建模验证 / <b>实际建模</b>。', [U.tag('业务建模', 'b'), DEMO]) +
         tabs(tab, BO_TABS) + body +
-        '<div class="tbl-cap">衔接：对象定义完成后 → ① 可作为知识图谱实体（关系由「知识图谱」入口与业务画像的关系网络承接）；② 可作为 ABC+XYZ / 卡拉杰克分析对象（见「分析模型」）；③ 产品与生产能力（产品 / 工艺 / 资源 / 时间）通过 SKU 与代工厂、供应商的关联体现，不作为 SKU 固有属性。</div>';
+        '<div class="tbl-cap">衔接：对象与关系定义完成后 → ① 实际建模形成对象实例与<b>关系实例</b>；② 知识图谱引擎把对象、关系、指标组织成图谱；③ 分析模型必须<b>通过图谱</b>获取对象、指标与关系后再分析（见「分析与策略 → 分析模型」）。材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。</div>';
     },
     after: function (host, p, tab) {
       tab = tab || 'types';
       U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('bizobj', { tab: t.dataset.tab }); }; });
       U.$$('.card[data-objtype]', host).forEach(function (c) { c.onclick = function () { BO_F.sel = c.dataset.objtype; U.go('bizobj', { tab: 'props' }); }; });
       var r = U.$('#boRun', host); if (r) r.onclick = function () { U.paintView(); U.toast('已重新校验业务对象建模（' + Z.validate().filter(function (c) { return c[2] === 'ok'; }).length + ' 项通过 / ' + Z.validate().filter(function (c) { return c[2] !== 'ok'; }).length + ' 项告警）'); };
+      U.$$('[data-bmbuild]', host).forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation();
+          var r = ENG.runBuild('手动');
+          U.toast(r.err ? ('实际建模失败：' + r.err) : ('实际建模成功 → 当前有效模型 ' + r.ok + '（基于 ' + ENG.dataLive() + '）'));
+          U.paintView();
+        };
+      });
+      U.$$('[data-gobuild]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); U.go('bizobj', { tab: 'build' }); }; });
+      U.$$('[data-bmrun]', host).forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation();
+          var r = ENG.bmRuns()[parseInt(b.dataset.bmrun, 10)];
+          drawerKV('建模记录 · ' + r.at, [['触发方式', r.mode], ['对象范围', r.objs], ['关系实例', r.rels], ['数据来源', r.source],
+            ['数据版本', r.dataVer], ['数据截止时间', r.deadline], ['状态', r.status], ['失败原因', r.err || '—']],
+            r.status === '失败' ? '建模失败不覆盖上一次有效模型（' + ENG.bmState().current + '）' : (r.current ? '当前有效模型' : '历史建模记录'), U.tag(r.status, r.status === '成功' ? 'ok' : 'bad'));
+        };
+      });
+      U.$$('[data-brelrun]', host).forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation();
+          var rs = ENG.relStats().filter(function (x) { return x.id === b.dataset.brelrun; })[0];
+          var inst = ENG.relInstances(rs.id, 20);
+          U.drawer({ title: U.esc('关系实例 · ' + rs.id + ' ' + rs.name), tag: U.tag('关系实例', 'b'),
+            body: U.table({ head: ['起点', '终点', '关系', '来源类型', '有效期', '状态', '业务依据'], rows: inst.map(function (x) { return [x.from, x.to, x.rel, x.srcType, x.validFrom + ' ~ ' + (x.validTo || '长期'), x.status, x.basis || x.src]; }),
+              note: rs.constraint + '｜定义预期 ' + rs.expect + ' 条 · 图谱实际 ' + rs.graph + ' 条' }) });
+        };
+      });
       U.$$('tbody tr[data-prop]', host).forEach(function (tr) {
         tr.onclick = function () {
           var parts = tr.dataset.prop.split('|'), t = Z.objTypes.filter(function (x) { return x.code === parts[0]; })[0];
@@ -179,86 +245,7 @@
       });
     }
   });
-  /* ============================ 3. 知识图谱（治理视图，不重做图谱） ============================ */
-  var KG_TABS = [{ id: 'entities', label: '实体类型' }, { id: 'relations', label: '关系类型' }, { id: 'quality', label: '图谱质量' }, { id: 'version', label: '版本与使用' }];
-  function kgEntities() {
-    var g = {}; B.GRAPH.nodes.forEach(function (n) { var t = n.type; g[t] = (g[t] || 0) + 1; });
-    var rows = Object.keys(g).sort(function (a, b) { return g[b] - g[a]; }).map(function (t) { return [t, g[t]]; });
-    return U.table({ head: ['实体类型', '节点数量'], rows: rows, note: '实体由「业务对象建模」的对象定义产生；图谱只组织实体与关系实例，不重复业务计算' }) +
-      U.kpiRow([{ label: '图谱节点', value: B.GRAPH.nodes.length }, { label: '图谱关系', value: B.GRAPH.edges.length },
-        { label: '实体类型', value: rows.length }, { label: '前台入口', value: '业务画像 → 关系网络', sub: '不新增独立图谱菜单' }]);
-  }
-  function kgRelations() {
-    var byType = {}, bySrc = {}, pending = [];
-    B.GRAPH.edges.forEach(function (e) {
-      var fam = e.rel.replace(/[（(].*?[)）]/g, '').replace(/[×\d]+$/g, '').trim();
-      byType[fam] = byType[fam] || { n: 0, src: e.srcType };
-      byType[fam].n++;
-      bySrc[e.srcType] = (bySrc[e.srcType] || 0) + 1;
-      if (e.status !== '有效') pending.push(e);
-    });
-    var rows = Object.keys(byType).sort(function (a, b) { return byType[b].n - byType[a].n; }).map(function (k) { return [k, byType[k].n, byType[k].src]; });
-    var sample = B.GRAPH.edges.slice(0, 3).map(function (e) { return e.from + ' → ' + e.to; });
-    return U.kpiRow(Object.keys(bySrc).map(function (k) { return { label: k, value: bySrc[k], sub: '来源类型分布（演示）' }; })) +
-      U.table({ head: ['关系类型（去参数化）', '关系数量', '来源类型'], rows: rows.slice(0, 14), note: '共 ' + rows.length + ' 类关系｜关系由业务数据/规则/AI 识别形成，四类来源分别标注' }) +
-      '<div class="mini-h">待确认关系（不得与已确认事实混用）</div>' +
-      U.table({ head: ['起点', '终点', '关系', '来源类型', '状态', '最近更新'], rows: pending.slice(0, 12).map(function (e) { return [e.from, e.to, e.rel, e.srcType, e.status, e.updatedAt]; }),
-        note: '共 ' + pending.length + ' 条待确认关系（含 AI 推测关系）｜这些关系在画布中以虚线呈现' });
-  }
-  function kgQuality() {
-    var deg = {}; B.GRAPH.nodes.forEach(function (n) { deg[n.id] = 0; });
-    B.GRAPH.edges.forEach(function (e) { deg[e.from] = (deg[e.from] || 0) + 1; deg[e.to] = (deg[e.to] || 0) + 1; });
-    var isolated = Object.keys(deg).filter(function (k) { return deg[k] === 0; });
-    var noSrc = B.GRAPH.edges.filter(function (e) { return !e.src || !e.basis; });
-    var pending = B.GRAPH.edges.filter(function (e) { return e.status !== '有效'; });
-    var noSupMat = B.MATERIALS.filter(function (m) { return !m.suppliers.length; });
-    var matNoSku = B.MATERIALS.filter(function (m) { return !B.SKUS.some(function (s) { return B.bomQty(s.code, m.code) > 0; }); });
-    return U.table({ head: ['检查项', '结果', '说明', '状态'], rows: [
-      ['孤立节点', isolated.length + ' 个', isolated.length ? isolated.slice(0, 6).join('/') + ' 未与任何对象建立关系' : '无孤立节点', isolated.length ? U.statusTag('预警') : U.statusTag('正常')],
-      ['关系来源缺失', noSrc.length + ' 条', '每条关系都应具备数据来源与业务依据', noSrc.length ? U.statusTag('异常') : U.statusTag('正常')],
-      ['待确认关系（含 AI 推测）', pending.length + ' 条', 'AI 推测关系需人工确认后才可作为业务事实', pending.length ? U.statusTag('待确认') : U.statusTag('正常')],
-      ['材料未建立供应商关系', noSupMat.length + ' 项', noSupMat.length ? noSupMat.map(function (m) { return m.code; }).join('/') : '全部材料均有供应商关系', noSupMat.length ? U.statusTag('缺失') : U.statusTag('正常')],
-      ['材料未被任何 BOM 使用', matNoSku.length + ' 项', matNoSku.length ? matNoSku.map(function (m) { return m.code; }).join('/') + '（旧款淘汰料，需人工标记停用）' : '无', matNoSku.length ? U.statusTag('已知') : U.statusTag('正常')],
-      ['关系有效期过期', '0 条', '演示数据有效期至 2027-12-31（交易类关系为长期有效）', U.statusTag('正常')]
-    ], raw: true, note: '图谱质量检查与「数据质量治理」联动：编码映射失败、关系缺失都会在此体现' });
-  }
-  function kgVersion() {
-    var opts = B.SKUS.slice(0, 6).map(function (s) { return '<option value="sku|' + s.code + '">SKU ' + s.code + ' ' + s.name + '</option>'; })
-      .concat(B.MATERIALS.slice(0, 8).map(function (m) { return '<option value="mat|' + m.code + '">材料 ' + m.code + ' ' + m.name + '</option>'; }))
-      .concat(B.SUPPLIERS.map(function (s) { return '<option value="sup|' + s.code + '">供应商 ' + s.code + ' ' + s.name + '</option>'; })).join('');
-    return U.table({ head: ['版本', '生效时间', '变更说明', '状态'], rows: [
-      ['KG-V1.2', '2026-12-10 09:10', '关系补充来源类型（主数据/交易形成/规则推导/AI推测）、适用范围、有效期与更新时间', U.statusTag('当前生效')],
-      ['KG-V1.1', '2026-12-02', '新增委外订单与缺料关系、库存地点关系', U.statusTag('历史')],
-      ['KG-V1.0', '2026-11-20', '初版：SKU / 材料 / 供应商 / 工厂 / BOM / 采购订单实体与关系', U.statusTag('历史')]
-    ], note: '后台治理能力（实体类型、关系类型、关系规则、数据来源、质量检查、有效期、版本）在本页以清单呈现；<b>前台不新增独立图谱页面，实际探索在「业务画像 → 关系网络」中完成</b>。' }) +
-      '<div class="actions"><span class="ev-note">从任一对象进入其关系网络（图谱沿用上一版方案，未重做）：</span>' +
-      '<select id="kg-pick" style="padding:6px 9px;border-radius:9px;border:1px solid var(--line-2)">' + opts + '</select>' +
-      '<span class="btn primary sm" id="kg-open">打开关系网络</span></div>' +
-      '<div class="tbl-cap">说明：知识图谱是后台业务知识基础设施，不等于前台关系图页面；业务建模中的「知识图谱」入口只负责实体/关系定义与治理视图，探索交互复用业务画像的关系网络。</div>';
-  }
-  U.register('kgov', {
-    title: '知识图谱', crumb: 'AI采购与供应链策略平台 · 业务建模 · 知识图谱（治理视图）',
-    tabs: KG_TABS,
-    render: function (p, tab) {
-      tab = tab || 'entities';
-      var body = tab === 'entities' ? kgEntities() : tab === 'relations' ? kgRelations() : tab === 'quality' ? kgQuality() : kgVersion();
-      return head('知识图谱', '本页只做<b>实体 / 关系定义与治理视图</b>与质量检查；图谱的探索交互沿用上一版方案（业务画像 →「关系网络」标签页），<b>不重复设计、不重建</b>。', [U.tag('业务建模', 'b'), DEMO]) +
-        tabs(tab, KG_TABS) + body;
-    },
-    after: function (host, p, tab) {
-      tab = tab || 'entities';
-      U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('kgov', { tab: t.dataset.tab }); }; });
-      var b = U.$('#kg-open', host);
-      if (b) b.onclick = function () {
-        var v = U.$('#kg-pick', host).value.split('|');
-        U.openProfile(v[0], v[1]);
-        setTimeout(function () {
-          var t = U.$$('#drawerBody [data-dtab]').filter(function (x) { return x.dataset.dtab === 'graph'; })[0];
-          if (t) { t.click(); U.toast('已切换到该对象的「关系网络」（图谱沿用上一版方案）'); }
-        }, 260);
-      };
-    }
-  });
+  /* ---- 3. 知识图谱：已收敛为「三引擎 → 知识图谱引擎」(views-engines.js)，此处不再单独保留重复入口 ---- */
 
   /* ============================ 4. 分析模型 ============================ */
   var AN_TABS = [{ id: 'catalog', label: '模型目录' }, { id: 'config', label: '模型配置' }, { id: 'test', label: '测试与验证' }, { id: 'publish', label: '发布与版本' }, { id: 'run', label: '模型运行' }];

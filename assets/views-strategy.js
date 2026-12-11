@@ -59,8 +59,17 @@
         '业务规则：' + s.rules, '触发条件：' + s.trigger, '执行动作：' + s.actions, '效果评价：' + s.kpi].map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') +
       '</ul></div></div>' +
       (scopes.length ? '<div class="ev-sec"><div class="k">适用业务对象与关系</div><div class="v">' + U.graph(scopes[0], 1) + '</div></div>' : '') +
+      (global.ENG ? '<div class="ev-sec"><div class="k">依据链（图谱 → 模型 → 指标 → 数据） <span class="ev-btn" data-stev="' + U.esc(s.id) + '">完整追溯</span></div><div class="v">' +
+        U.table({ head: ['层次', '内容', '版本', '说明'], rows: global.ENG.trace({
+        subject: s.id + ' ' + s.name, subjectVer: s.version,
+          metrics: scopes.some(function (x) { return x.indexOf('M') === 0; }) ? ['MET-MAM', 'MET-MLT', 'MET-MSU', 'MET-MAL', 'MET-MGP'] :
+            scopes.some(function (x) { return x.indexOf('S') === 0; }) ? ['MET-SPT', 'MET-SOT', 'MET-SQR', 'MET-SCN'] : [],
+          note: '策略建议基于知识图谱中的业务对象、对象关系、指标及模型分析结果形成，可逐层追溯到数据来源'
+        }).map(function (r) { return [r.layer, r.item, r.ver, r.note]; }), raw: true,
+          note: '策略经由「图谱节点 / 关系 → 指标结果 → 数据版本 → 数据来源」可追溯；大语言模型只负责理解场景、组织证据与归纳，规则与阈值提供确定性依据' }) +
+        '<div class="tbl-cap">策略不是直接根据几个孤立指标得出的：<b>基于图谱中的业务对象、对象关系、指标及指标关系，结合模型分析结果形成</b>。图谱更新后，历史策略与已确认标签仍指向其固化时记录的版本，不会被悄悄改变。</div></div></div>' : '') +
       '<div class="ev-sec"><div class="k">版本与变更记录</div><div class="v">' + U.table({ head: ['版本', '时间', '变更原因', '操作人'], rows: s.history.map(function (h) { return [h.v, h.at, h.why, h.by]; }) }) + '</div></div>';
-    U.drawer({ title: U.esc('正式策略 · ' + s.id + ' ' + s.name), tag: U.tag('正式策略 V' + s.version, 'b'), kind: 'strategy', body: body });
+    U.drawer({ title: U.esc('正式策略 · ' + s.id + ' ' + s.name), tag: U.tag('正式策略 ' + s.version, 'b'), kind: 'strategy', body: body });
   }
 
   var HOOKED = false;
@@ -74,6 +83,24 @@
           '正式策略 ' + s.id, '策略参数与规则来自策略库；触发判断基于经营数据实时计算', '先匹配适用范围，再判定触发条件，命中才产生建议',
           '策略建议中的对象均可在业务画像中找到'), '正常', '', U.tag('策略体系', 'b')); return; }
       var cev = e.target.closest('[data-cev]');
+      var stev = e.target.closest('[data-stev]');
+      if (stev && global.ENG) {
+        var s3 = M.STRATEGIES.filter(function (x) { return x.id === stev.dataset.stev; })[0];
+        var sc = (s3.scope.match(/M0\d\d|S\d\d/g) || []);
+        U.drawer({ title: U.esc('策略依据链 · ' + s3.id), tag: U.tag('版本追溯', 'b'),
+          body: U.table({ head: ['层次', '内容', '版本', '说明'], rows: global.ENG.trace({ subject: s3.id + ' ' + s3.name, subjectVer: s3.version,
+            metrics: sc.some(function (x) { return x.indexOf('M') === 0; }) ? ['MET-MAM', 'MET-MLT', 'MET-MSU', 'MET-MAL', 'MET-MGP'] : ['MET-SPT', 'MET-SOT', 'MET-SQR', 'MET-SCN'],
+            note: '自上而下：策略 → 模型结果 → 图谱版本 → 指标结果及版本 → 数据版本 → 数据来源' }).map(function (r) { return [r.layer, r.item, r.ver, r.note]; }), raw: true }) +
+            U.table({ head: ['涉及对象 / 关系', '内容'], rows: [
+              ['适用范围对象', s3.scope],
+              ['图谱关系实例', sc.map(function (x) { return x + ' → ' + (B.MAT_MAP[x] || B.SUP_MAP[x] || {}).name + '（' + M.neighbors(x).length + ' 条关系）'; }).join('；') || '—'],
+              ['相关指标值', global.ENG.metrics().filter(function (m) { return (sc.some(function (x) { return x.indexOf('M') === 0; }) ? m.objs.indexOf('mat') >= 0 : m.objs.indexOf('sup') >= 0); }).slice(0, 6).map(function (m) {
+                var code = sc[0]; var v = global.ENG.metricValue(m.id, code);
+                return m.id + ' ' + m.name + '（' + (v === null ? '未就绪/无值' : v + m.unit) + '）';
+              }).join('；')]
+            ], cls: 'compact', note: '模型可以调用指标引擎的量化结果，但必须通过图谱确定分析对象、指标关联及业务上下文' }) });
+        return;
+      }
       if (cev) { var c = M.CANDIDATES.filter(function (x) { return x.id === cev.dataset.cev; })[0];
         U.showEvidence('模拟测算依据 · ' + c.id, M.EV.EV('策略参数 + 库存快照 + 需求外推（演示）',
           ['候选 ' + c.id + '：' + c.name, '调整内容：' + c.change,

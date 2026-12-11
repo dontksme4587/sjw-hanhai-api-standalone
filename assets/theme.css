@@ -396,3 +396,24 @@ table.tbl.compact tbody td{padding:6px 8px;font-size:12px;white-space:normal}
 .ml-matrix td.has{background:var(--brand-soft)}
 .ml-matrix td.has:hover{background:rgba(37,99,235,.16);box-shadow:inset 0 0 0 1px rgba(37,99,235,.25)}
 .ml-matrix thead th{text-align:center}
+
+/* ---------------- v0.6 新增：三引擎体系（三级递进状态条 / 雷达图 / 导航层级标记） ---------------- */
+.eng-strip{display:flex;align-items:stretch;gap:8px;overflow-x:auto;padding:4px 2px 8px}
+.eng-stage{
+  flex:1 1 0;min-width:150px;padding:10px 12px;border-radius:var(--r);
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh-1);
+  position:relative;transition:transform var(--t),box-shadow var(--t),border-color var(--t)}
+.eng-stage::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--grey)}
+.eng-stage.ok::before{background:var(--ok)} .eng-stage.warn::before{background:var(--warn)} .eng-stage.bad::before{background:var(--bad)}
+.eng-stage.clickable{cursor:pointer}
+.eng-stage.clickable:hover{transform:translateY(-2px);box-shadow:var(--sh-2);border-color:var(--line-2)}
+.eng-arrow{align-self:center;color:var(--ink-3);font-size:14px;font-weight:700;padding:0 2px;flex:0 0 auto}
+.es-no{font-size:10.5px;letter-spacing:.04em;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.es-name{font-size:12.5px;font-weight:700;color:var(--ink);margin:2px 0 5px;line-height:1.35}
+.es-state{margin-bottom:4px}
+.es-detail{font-size:11px;color:var(--ink-3);line-height:1.5}
+.radar{display:block;margin:0 auto}
+.nav-label em{font-style:normal;font-size:10px;color:var(--ink-3);background:var(--surface-3);border:1px solid var(--line);
+  border-radius:6px;padding:0 4px;margin-left:4px;vertical-align:middle}
+.nav-item.active .nav-label em{color:var(--brand);border-color:rgba(37,99,235,.28);background:var(--brand-soft)}
+.eng-split{display:grid;grid-template-columns:1fr 1fr;gap:14px}

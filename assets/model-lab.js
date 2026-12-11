@@ -49,17 +49,76 @@
   }
   function countBy(items, key) { var o = {}; items.forEach(function (i) { var v = key === 'abc' ? (i.metrics.abc || '—') : i.label; o[v] = (o[v] || 0) + 1; }); return o; }
 
-  function run(kind, silent) {
-    var s = st(kind), items = buildItems(kind);
+  /* ---------- v0.5：三固定模型 / 六运行单元 / 平台默认参数（只读） / 运行级参数隔离 ---------- */
+  var MODELS3 = [
+    { id: 'abcxyz', name: 'ABC+XYZ', desc: '价值贡献（ABC）× 需求稳定性（XYZ）→ 九宫格', objs: ['sku', 'mat'] },
+    { id: 'supabc', name: '供应商 ABC', desc: '按采购金额贡献分档（供应商不做 XYZ）', objs: ['sup'] },
+    { id: 'kraljic', name: '卡拉杰克', desc: '利润影响 × 供应风险 → 四象限', objs: ['sku', 'mat', 'sup'] }
+  ];
+  var OBJLBL = { sku: 'SKU 分析', mat: '材料分析', sup: '供应商分析' };
+  function kindOf(modelId, obj) { return obj + (modelId === 'kraljic' ? 'KR' : 'ABC'); }
+  function modelOf(kind) { return kind.indexOf('KR') > 0 ? 'kraljic' : (kind.indexOf('sup') === 0 ? 'supabc' : 'abcxyz'); }
+  var DEFAULTS = null, RUNS = [];
+  function platformDefaults() { if (!DEFAULTS && global.MODELS) DEFAULTS = global.MODELS.config(); return DEFAULTS; }
+  function flatOf(c) { return c ? { cumA: c.cumA, cumB: c.cumB, xMax: c.xMax, yMax: c.yMax, split: c.split, W_OVERRIDE: c.W_OVERRIDE || {} } : {}; }
+  function mergeAdjust(base, adjust) {
+    var f = flatOf(base);
+    if (!adjust) return f;
+    ['cumA', 'cumB', 'xMax', 'yMax', 'split'].forEach(function (k) {
+      if (adjust[k] !== undefined && adjust[k] !== null && !isNaN(adjust[k])) f[k] = adjust[k];
+    });
+    if (adjust.W_OVERRIDE) f.W_OVERRIDE = Object.assign({}, f.W_OVERRIDE || {}, adjust.W_OVERRIDE);
+    return f;
+  }
+  function restore(cfg) {
+    var M = global.MODELS;
+    M.setConfig({ cumA: cfg.cumA, cumB: cfg.cumB, xMax: cfg.xMax, yMax: cfg.yMax, split: cfg.split, resetWeights: true });
+    if (cfg.W_OVERRIDE && Object.keys(cfg.W_OVERRIDE).length) M.setConfig({ W_OVERRIDE: cfg.W_OVERRIDE });
+  }
+  /* 运行：平台默认 + 临时调整 → 计算 → 复原默认（绝不污染全局默认与其他运行），并保存参数快照 */
+  /* v0.6：分析模型必须以「已构建且有效」的知识图谱为分析基础（不得绕过图谱直接用指标） */
+  function engVers() {
+    var E = global.ENG;
+    return E ? E.versions() : { data: '—', metric: '—', graph: '—', model: '—' };
+  }
+  function gateOf(kind) {
+    var E = global.ENG;
+    if (!E) return { ok: true, reasons: [], graph: '—', graphStatus: '（未接入三引擎）', needMetric: [], missingMetric: [], rels: [] };
+    return E.gate(kind);
+  }
+  function run(kind, adjust) {
+    var s = st(kind), M = global.MODELS, base = platformDefaults();
+    var g = gateOf(kind);
+    if (!g.ok) return { err: '图谱依赖门未通过 → 不允许运行：' + g.reasons.join('；'), kind: kind, gate: g };
+    var use = mergeAdjust(base, adjust), items = null, err = null;
+    try {
+      if (adjust && Object.keys(adjust).length) M.setConfig(adjust);
+      items = buildItems(kind);
+    } catch (e) { err = String(e); } finally { restore(flatOf(base)); }
+    if (err) return { err: err, kind: kind };
+    var ev = engVers();
     s.batch = { kind: kind, runAt: now(), version: cfgVersion(), scope: KINDS[kind].scope,
       cutoff: '2026-12-10 06:35（库存快照口径）', period: KINDS[kind].family === 'kraljic' ? '近 12 个月台账 + 当前库存/在途' : '近 12 个月（材料为月度消耗、SKU 为周需求）',
       items: items, counts: countBy(items), abcCounts: countBy(items, 'abc'),
+      cfgSnapshot: use, tempUsed: !!(adjust && Object.keys(adjust).length),
+      graphVersion: g.graph, graphStatus: g.graphStatus, metricVersion: g.metricVersion, dataVersion: g.dataVersion, buildModel: ev.model,
+      gateMetrics: g.needMetric, gateMissing: g.missingMetric, gateRels: g.rels,
       unclassified: items.filter(function (i) { return i.label === '—'; }).map(function (i) { return i.id; }) };
     s.overrides = {}; s.confirmed = null;                    // 新批次 → 回到「待人工确认」
-    s.history.unshift({ at: s.batch.runAt, action: '模型运行', by: '系统（演示）', note: '产生新的待确认批次；正式标签未被覆盖' });
-    if (!silent) return s.batch;
+    s.history.unshift({ at: s.batch.runAt, action: '模型运行', by: '系统（演示）',
+      note: (s.batch.tempUsed ? '使用本次临时调整参数' : '使用平台默认参数') + '；产生新的待确认批次，正式标签未被覆盖' });
+    RUNS.unshift({ at: s.batch.runAt, kind: kind, model: modelOf(kind), label: KINDS[kind].name + ' · ' + KINDS[kind].scope,
+      params: use, tempUsed: s.batch.tempUsed, objects: items.length,
+      graphVersion: g.graph, metricVersion: g.metricVersion, dataVersion: g.dataVersion,
+      unclassified: s.batch.unclassified.length, status: '成功 · 待人工确认' });
+    return s.batch;
   }
-  function init() { Object.keys(KINDS).forEach(function (k) { if (!S[k]) { run(k, true); } }); }
+  /* v0.5：初始化不自动运行任何模型（按需运行） */
+  function init() {
+    Object.keys(KINDS).forEach(function (k) { if (!S[k]) S[k] = { batch: null, overrides: {}, confirmed: null, frozen: null, prevFrozen: null, history: [] }; });
+    platformDefaults();
+  }
+  function ran(kind) { return !!(S[kind] && S[kind].batch); }
   function itemOf(kind, id) { var b = st(kind).batch; return b ? b.items.filter(function (i) { return i.id === id; })[0] : null; }
   /* 三层标签：suggested 模型建议 / current 确认结果（含人工调整）/ official 正式固化 */
   function labels(kind, layer) {
@@ -105,8 +164,11 @@
     var counts = {}; Object.keys(s.confirmed.labels).forEach(function (id) { var v = s.confirmed.labels[id]; counts[v] = (counts[v] || 0) + 1; });
     s.frozen = { at: now(), by: ACTOR, version: 'LABEL-' + kind.toUpperCase() + '-' + (s.history.filter(function (h) { return h.action === '标签固化'; }).length + 1),
       modelVersion: s.batch.version, labels: Object.assign({}, s.confirmed.labels), counts: counts,
+      graphVersion: s.batch.graphVersion, graphStatus: s.batch.graphStatus, metricVersion: s.batch.metricVersion,
+      dataVersion: s.batch.dataVersion, buildModel: s.batch.buildModel, cfgSnapshot: s.batch.cfgSnapshot, runAt: s.batch.runAt,
       summary: { total: s.confirmed.total, adjust: s.confirmed.adjustCount, unclassified: (s.batch.unclassified || []).length, scope: s.batch.scope } };
-    s.history.unshift({ at: s.frozen.at, action: '标签固化', by: ACTOR, note: '形成正式标签版本 ' + s.frozen.version + '（业务画像与策略模块可读取）' });
+    s.history.unshift({ at: s.frozen.at, action: '标签固化', by: ACTOR,
+      note: '形成正式标签版本 ' + s.frozen.version + '（业务画像与策略模块可读取）｜所用图谱版本 ' + (s.frozen.graphVersion || '—') + ' · 指标版本 ' + (s.frozen.metricVersion || '—') + ' · 数据版本 ' + (s.frozen.dataVersion || '—') });
     return s.frozen;
   }
   function unfreeze(kind) {
@@ -162,7 +224,8 @@
     '战略型': '#c02626', '杠杆型': '#2f63e0', '瓶颈型': '#b26a00', '常规型': '#7b879c' };
   function esc(s) { return U.esc(s); }
   function svgScatterABC(kind, w, h) {
-    var M = global.MODELS, cfg = M.config(), items = st(kind).batch.items.slice();
+    if (!st(kind).batch) return '<div class="tip">该组合尚未运行：请到「运行分析」选择模型与对象后运行（本版按需运行，不在初始化时自动计算）。</div>';
+    var M = global.MODELS, cfg = st(kind).batch.cfgSnapshot || M.config(), items = st(kind).batch.items.slice();
     var valid = items.filter(function (i) { return i.metrics.cv !== null && i.metrics.value > 0; });
     var total = valid.reduce(function (a, i) { return a + i.metrics.value; }, 0) || 1;
     var maxCv = Math.max(cfg.yMax + 0.1, Math.max.apply(null, valid.map(function (i) { return i.metrics.cv; })) * 1.05);
@@ -197,6 +260,7 @@
     return svg + '<div class="tbl-cap">共 ' + items.length + ' 个' + KINDS[kind].objWord + '：参与分布 ' + valid.length + ' 个｜无有效需求未参与 XYZ ' + (items.length - valid.length) + ' 个｜点为真实对象，点击查看计算明细与分类依据</div>';
   }
   function gridABC(kind) {
+    if (!st(kind).batch) return '<div class="tip">该组合尚未运行：请到「运行分析」选择模型与对象后运行。</div>';
     var cur = labels(kind, 'current'), sug = labels(kind, 'suggested'), s = st(kind);
     var html = '<div class="ninegrid">';
     ABC.forEach(function (a) {
@@ -213,7 +277,8 @@
     return html + '<div class="tbl-cap">九宫格是<b>分类结果的表达</b>，不是运行后自动固化的标签：点击格子筛选对象清单；带「调整 N」的格子表示其中 N 个对象已被人工调整（点对点可查看原因）</div>';
   }
   function svgScatterKR(kind, w, h) {
-    var split = global.MODELS.config().split, items = st(kind).batch.items;
+    if (!st(kind).batch) return '<div class="tip">该组合尚未运行：请到「运行分析」选择模型与对象后运行。</div>';
+    var split = (st(kind).batch.cfgSnapshot || {}).split || global.MODELS.config().split, items = st(kind).batch.items;
     var pad = 34, W = w - pad * 2, H = h - pad * 2;
     var X = function (r) { return pad + Math.min(1, r / 100) * W; }, Y = function (v) { return pad + H - Math.min(1, v / 100) * H; };
     var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="ml-svg">';
@@ -242,6 +307,7 @@
     return svg + '<div class="tbl-cap">共 ' + items.length + ' 个' + KINDS[kind].objWord + '（其中 ' + items.filter(function (i) { return i.metrics.value === null; }).length + ' 个因数据缺口未定位）｜分界线为可配置的高低分界值 ' + split + '｜点击点位查看两个维度的得分构成</div>';
   }
   function chartPareto(kind, w, h) {
+    if (!st(kind).batch) return '<div class="tip">该组合尚未运行：请到「运行分析」选择模型与对象后运行。</div>';
     var S0 = st(kind), items = S0.batch.items.slice().sort(function (a, b) { return b.metrics.value - a.metrics.value; });
     var total = items.reduce(function (a, i) { return a + i.metrics.value; }, 0) || 1;
     var pad = 34, W = w - pad * 2, H = h - pad * 2, bw = W / items.length * 0.62;
@@ -257,7 +323,7 @@
       svg += '<text x="' + x.toFixed(1) + '" y="' + (pad + H + 14) + '" font-size="9" fill="#7b879c" transform="rotate(-52 ' + x.toFixed(1) + ' ' + (pad + H + 14) + ')" text-anchor="end">' + esc(i.id) + '</text>';
     });
     svg += '<polyline class="ml-line" points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '" fill="none" stroke="#1b2432" stroke-width="1.6" stroke-dasharray="4 3"/>';
-    var cfg = global.MODELS.config();
+    var cfg = S0.batch.cfgSnapshot || global.MODELS.config();
     [['A', cfg.cumA], ['B', cfg.cumB]].forEach(function (t) {
       svg += '<line x1="' + pad + '" y1="' + (pad + H - t[1] / 100 * H) + '" x2="' + (pad + W) + '" y2="' + (pad + H - t[1] / 100 * H) + '" stroke="' + COLOR[t[0]] + '" stroke-dasharray="6 4"/>' +
         '<text x="' + (pad + 4) + '" y="' + (pad + H - t[1] / 100 * H - 4) + '" font-size="11" fill="' + COLOR[t[0]] + '">' + t[0] + ' 类边界 累计 ' + t[1] + '%</text>';
@@ -317,49 +383,172 @@
   }
   function sec(k, v) { return { k: k, v: v }; }
 
-  /* ============================ 视图（覆盖「业务建模 → 分析模型」） ============================ */
-  var TABS = [{ id: 'catalog', label: '模型目录' }, { id: 'config', label: '模型配置' }, { id: 'dist', label: '分布与分类' },
-    { id: 'confirm', label: '确认与调整' }, { id: 'freeze', label: '固化与版本' }, { id: 'cross', label: '交叉分析' },
-    { id: 'test', label: '测试与验证' }, { id: 'run', label: '模型运行' }];
-  var SEL = 'matABC', CROSSDIR = 'abc2kr', SELIDS = {};
-  function kindSel() {
-    return '<div class="filters"><label class="ob-k">分析对象 / 模型</label><select id="ml-kind">' +
-      Object.keys(KINDS).map(function (k) { return '<option value="' + k + '"' + (SEL === k ? ' selected' : '') + '>' + esc(KINDS[k].name) + '</option>'; }).join('') +
-      '</select><span class="ev-note">' + esc(KINDS[SEL].scope) + '｜' + esc(KINDS[SEL].family === 'kraljic' ? '两维度独立评价（利润影响 / 供应风险）' : (KINDS[SEL].family === 'abc' ? '单维度价值贡献（供应商不做 XYZ）' : '两个独立指标：价值贡献 + 需求稳定性')) + '</span></div>';
+  /* ============================ v0.5 视图：三固定模型 → 六运行单元（按需运行） ============================ */
+  var TABS = [{ id: 'catalog', label: '模型目录' }, { id: 'run', label: '运行分析' }, { id: 'result', label: '结果与分类' },
+    { id: 'confirm', label: '确认与固化' }, { id: 'cross', label: '交叉分析' }, { id: 'runs', label: '运行记录' }];
+  var SELM = { model: 'abcxyz', obj: 'mat' }, TEMP = {}, SHOWP = { run: false, def: false }, CROSSDIR = 'abc2kr';
+  function cur() { return kindOf(SELM.model, SELM.obj); }
+  function modelDef(id) { return MODELS3.filter(function (m) { return m.id === id; })[0]; }
+  function statusChip(kind) {
+    var s = st(kind);
+    if (!s.batch) return U.tag('未运行', '');
+    if (s.frozen) return U.tag('正式标签 ' + s.frozen.version, 'ok');
+    if (s.confirmed) return U.tag('已确认 · 待固化', 'warn');
+    return U.tag('待人工确认', 'warn');
   }
-  function statusBar(kind) {
-    var s = st(kind), b = s.batch;
-    var adj = Object.keys(s.overrides).length;
-    var chip = s.frozen ? U.tag('正式标签 ' + s.frozen.version + ' 已固化', 'ok') : (s.confirmed ? U.tag('已人工确认 · 待固化', 'warn') : U.tag('待人工确认', 'warn'));
-    return '<div class="taskbar" style="margin-bottom:10px">' + U.tag(KINDS[kind].name, 'b') + chip +
-      '<span class="ev-note">模型版本 ' + esc(b.version) + '｜本次运行 ' + esc(b.runAt) + '｜统计周期 ' + esc(b.period) + '｜数据截止 ' + esc(b.cutoff) + '</span>' +
-      '<span class="spacer"></span><span class="ev-note">有效对象 ' + b.items.filter(function (i) { return i.label !== '—'; }).length + '｜未分类 ' + b.unclassified.length + '｜人工调整 ' + adj + '</span></div>';
+  function tabsHtml(tab) {
+    return '<div class="tabs">' + TABS.map(function (t) {
+      return '<span class="tab' + (t.id === tab ? ' active' : '') + '" data-tab="' + t.id + '">' + esc(t.label) + '</span>';
+    }).join('') + '</div>';
   }
-  function distTab(kind) {
-    var k = KINDS[kind], s = st(kind), f = FILTER[kind];
-    var body;
-    if (k.family === 'kraljic') body = svgScatterKR(kind, 760, 360) + '<div class="mini-h">四象限统计（点击筛选）</div>' + '<div class="quadgrid">' + QUAD.map(function (q) {
+  function modelCards(compact) {
+    return '<div class="grid c3">' + MODELS3.map(function (m) {
+      var on = SELM.model === m.id;
+      var ranCnt = m.objs.filter(function (o) { return ran(kindOf(m.id, o)); }).length;
+      return '<div class="card ' + (on ? 'accent' : '') + '" data-ml="pickmodel|' + m.id + '|" style="cursor:pointer">' +
+        '<h3>' + esc(m.name) + ' ' + U.tag('固定模型', 'b') + '</h3><p class="hint">' + esc(m.desc) + '</p>' +
+        '<div class="tbl-cap">适用对象：' + m.objs.map(function (o) { return esc(OBJLBL[o]); }).join(' · ') + '</div>' +
+        '<div class="tbl-cap">运行单元 ' + m.objs.length + ' 个｜已运行 ' + ranCnt + ' / ' + m.objs.length + '</div>' +
+        (compact ? '' : '<div class="actions"><span class="btn sm ' + (on ? 'primary' : 'ghost') + '">' + (on ? '已选' : '选择该模型') + '</span></div>') +
+        '</div>';
+    }).join('') + '</div>';
+  }
+  function objPicker() {
+    var m = modelDef(SELM.model);
+    return '<div class="filters"><label class="ob-k">分析对象</label>' + m.objs.map(function (o) {
+      var kind = kindOf(SELM.model, o), on = SELM.obj === o;
+      return '<span class="btn sm ' + (on ? 'primary' : 'ghost') + '" data-ml="pickobj|' + o + '|">' + esc(OBJLBL[o]) + ' ' + statusChip(kind) + '</span>';
+    }).join('') + '<span class="ev-note">当前运行单元：' + esc(KINDS[cur()].name + ' · ' + KINDS[cur()].scope) + '</span></div>';
+  }
+  function defaultTable(cfg) {
+    return U.table({ head: ['参数', '平台默认值', '说明'], rows: [
+      ['ABC：A 类累计阈值', cfg.cumA + '%', '材料 = 消耗金额、SKU = 销售收入、供应商 = 采购金额贡献'],
+      ['ABC：B 类累计阈值', cfg.cumB + '%', '累计 ≤ A 判 A；≤ B 判 B；其余 C'],
+      ['XYZ：X 阈值（CV <）', cfg.xMax, '仅 SKU 与材料；供应商不做 XYZ'],
+      ['XYZ：Y 阈值（CV <）', cfg.yMax, '零需求 ≥3 期降 Y、≥6 期判 Z；异常尖峰单独标注'],
+      ['卡拉杰克：高低分界值', cfg.split, '利润影响 ≥ 分界判高、供应风险 ≥ 分界判高'],
+      ['卡拉杰克：因素权重倍率', '全部 1.0（默认）', '三类对象各自持有默认权重表：材料 / SKU / 供应商分别配置']
+    ], cls: 'compact', note: '平台默认参数为只读基础配置；原型中由平台维护（正式落地由后台配置服务管理）' });
+  }
+  function catalogTab() {
+    var cfg = platformDefaults();
+    var all = [];
+    MODELS3.forEach(function (m) { m.objs.forEach(function (o) { all.push({ m: m, o: o, kind: kindOf(m.id, o) }); }); });
+    var rows = all.map(function (x) {
+      var s = st(x.kind);
+      var gt = gateOf(x.kind);
+      return [x.m.name, OBJLBL[x.o], KINDS[x.kind].name, s.batch ? s.batch.runAt : '未运行',
+        s.batch ? (s.batch.tempUsed ? '临时参数' : '平台默认参数') : '—',
+        s.batch ? (s.batch.items.length - s.batch.unclassified.length) : '—',
+        statusChip(x.kind), gt.ok ? U.statusTag('正常') : U.statusTag('阻塞'),
+        '<span class="btn sm ghost" data-ml="enter|' + x.kind + '|">进入</span>'];
+    });
+    return '<div class="tip" style="margin-bottom:12px"><b>平台固定提供三个分析模型</b>：' +
+      MODELS3.map(function (m) { return '<b>' + esc(m.name) + '</b>'; }).join(' · ') +
+      '；每个模型按适用对象形成可独立运行、确认与固化的<b>运行单元（共 6 个）</b>。用户不需要创建/复制模型，也不需要管理参数模板。</div>' +
+      modelCards() +
+      '<div class="mini-h" style="margin-top:12px">模型 × 对象 → 运行单元（6 个）</div>' +
+      U.table({ head: ['固定模型', '适用对象', '运行单元', '最近运行', '参数来源', '有效对象', '标签状态', '图谱依赖门', '操作'],
+        rows: rows, raw: true,
+        note: '共 6 个运行单元（× = 模型定义 3 个）；此处“运行单元”是具有独立运行记录与参数快照的执行体，不等于 6 个独立模型｜<b>图谱依赖门</b>：模型必须通过已构建且有效的图谱运行' }) +
+      '<div class="mini-h" style="margin-top:12px">平台默认参数（只读）</div>' + defaultTable(cfg) +
+      '<div class="tbl-cap">说明：供应商卡拉杰克<b>完整保留</b>（与供应商 ABC 相互独立，目的不同、结果独立存在）；三类卡拉杰克各自使用自身指标与权重。</div>';
+  }
+  /* v0.6：图谱依赖检查（模型执行前必须确认图谱已构建且有效，并通过图谱取得对象 / 指标 / 关系） */
+  function gateCard(kind) {
+    var g = gateOf(kind), E = global.ENG;
+    if (!E) return '';
+    var rows = g.needMetric.map(function (id) {
+      var m = E.metricOf(id), miss = g.missingMetric.indexOf(id) >= 0;
+      return [id, m ? m.name + '（' + m.unit + '）' : id, miss ? U.statusTag('缺失') : U.statusTag('正常'),
+        miss ? '该指标未就绪 → 图谱不提供该指标节点，模型不得使用' : '图谱已含该指标节点，取值来自指标引擎'];
+    });
+    var relRows = g.rels.map(function (rid) {
+      var r = E.relDefOf(rid);
+      return [rid, r ? r.name + '（' + r.from + ' → ' + r.to + '）' : rid, U.statusTag('正常'), '关系定义已在业务建模中维护（' + (r ? r.graph : 0) + ' 条实例）'];
+    });
+    return '<div class="card' + (g.ok ? '' : ' accent') + '" style="margin-top:12px"><h3>⓪ 图谱依赖检查（模型必须以已构建的图谱为基础）</h3>' +
+      U.kpiRow([{ label: '图谱版本', value: g.graph, sub: g.graphStatus },
+        { label: '指标版本', value: g.metricVersion, sub: '就绪 ' + (g.needMetric.length - g.missingMetric.length) + ' / ' + g.needMetric.length + '（本模型所需）' },
+        { label: '数据版本', value: g.dataVersion, sub: '三引擎页面可见批次是否完整/生效' },
+        { label: '实际建模', value: g.model, sub: '关系实例来源' }]) +
+      U.table({ head: ['需要的指标节点', '名称 / 单位', '状态', '说明'], rows: rows, raw: true,
+        note: '模型只能通过图谱获得这些指标节点；不要求每次分析重建整个图谱，但必须使用<b>已构建且有效</b>的图谱版本' }) +
+      U.table({ head: ['需要的对象 / 关系定义', '内容', '状态', '说明'], rows: relRows, raw: true,
+        note: '对象类型节点来自业务对象建模；关系定义必须存在于建模层' }) +
+      (g.ok ? '<div class="actions"><span class="ev-note">✔ 依赖检查通过：可执行模型分析（通过图谱获取对象、指标与关系）</span></div>'
+        : '<div class="actions"><span class="btn primary sm" data-ml="gatefix|' + kind + '|">按依赖顺序补齐上游</span><span class="ev-note">阻断原因：' + esc(g.reasons.join('｜')) + '</span></div>') +
+      '<div class="tbl-cap">补齐顺序：<b>数据引擎失败重试 → 指标引擎重新计算 → 知识图谱引擎增量更新 → 模型运行</b>；任一环节未完成，模型不得运行。</div></div>';
+  }
+  function runTab() {
+    var kind = cur(), k = KINDS[kind], base = platformDefaults(), g = gateOf(kind);
+    var use = mergeAdjust(base, TEMP), adj = Object.keys(TEMP).length > 0;
+    var s = st(kind);
+    var paramPanel = '<div class="card" style="margin-top:12px"><h3>④ 调整本次分析参数（可选）</h3>' +
+      '<p class="hint">临时调整<b>只作用于本次运行</b>：不修改平台默认参数，不影响其他对象/其他运行；运行结束后自动恢复默认。</p>' +
+      '<div class="filters"><span class="btn sm ' + (SHOWP.run ? 'primary' : 'ghost') + '" data-ml="showp|run|">' + (SHOWP.run ? '收起参数调整' : '展开参数调整') + '</span>' +
+      (adj ? '<span class="ev-note">当前已填写 ' + Object.keys(TEMP).length + ' 项临时参数</span><span class="btn sm ghost" data-ml="cleartemp|0|">清空临时调整</span>' : '<span class="ev-note">当前未做临时调整（将使用平台默认参数）</span>') + '</div>' +
+      (SHOWP.run ? '<div class="grid c2" style="margin-top:10px">' +
+        '<div><div class="mini-h">ABC / XYZ 阈值</div><div class="filters">' +
+        [['cumA', 'A 类阈值(%)', base.cumA, 1], ['cumB', 'B 类阈值(%)', base.cumB, 1], ['xMax', 'X 阈值(CV<)', base.xMax, 0.05], ['yMax', 'Y 阈值(CV<)', base.yMax, 0.05]]
+          .map(function (x) { return '<label class="ob-k">' + x[1] + '</label><input type="number" step="' + x[3] + '" id="tp-' + x[0] + '" value="' + (TEMP[x[0]] !== undefined ? TEMP[x[0]] : x[2]) + '" style="width:92px">'; }).join('') +
+        '</div><div class="tbl-cap">平台默认：A ' + base.cumA + '% / B ' + base.cumB + '% / X ' + base.xMax + ' / Y ' + base.yMax + '</div></div>' +
+        '<div><div class="mini-h">卡拉杰克</div><div class="filters"><label class="ob-k">高低分界值</label><input type="number" id="tp-split" value="' + (TEMP.split !== undefined ? TEMP.split : base.split) + '" style="width:92px"></div>' +
+        '<div class="mini-h">因素权重倍率（1 = 默认）</div><div class="filters">' +
+        ['供应商集中度', '替代料可用性与认证', '采购提前期', '关键材料供应风险'].map(function (w) {
+          var v = (TEMP.W_OVERRIDE || {})[w] !== undefined ? TEMP.W_OVERRIDE[w] : 1;
+          return '<label class="ob-k">' + esc(w) + '</label><input type="number" step="0.5" min="0" id="tw-' + esc(w) + '" value="' + v + '" style="width:78px">';
+        }).join('') + '</div></div></div>' : '') + '</div>';
+    var runBox = '<div class="card accent" style="margin-top:12px"><h3>⑤ 运行分析</h3>' +
+      '<p class="hint">运行时使用：' + (adj ? '<b>平台默认 + 本次临时调整</b>' : '<b>平台默认参数</b>') + '｜数据截止 ' + '2026-12-10 06:35（库存快照口径）' + '</p>' +
+      '<div class="tbl-cap">本次实际参数：A ' + use.cumA + '% / B ' + use.cumB + '%｜X ' + use.xMax + ' / Y ' + use.yMax + '｜卡拉杰克分界 ' + use.split +
+      '｜权重倍率 ' + (Object.keys(use.W_OVERRIDE || {}).map(function (x) { return x + '×' + use.W_OVERRIDE[x]; }).join('、') || '默认') + '</div>' +
+      '<div class="actions">' + (g.ok ? '<span class="btn primary" data-ml="run|' + kind + '|">运行分析（产生待确认结果）</span>'
+        : '<span class="btn ghost" data-ml="gatefix|' + kind + '|">图谱依赖未通过 · 点此补齐上游</span>') +
+      (s.batch ? ' <span class="btn ghost" data-ml="goto|result|">查看已有结果（' + esc(s.batch.runAt) + '）</span>' : ' <span class="ev-note">该运行单元尚未运行</span>') + '</div>' +
+      '<div class="tbl-cap">运行与固化是两件事：运行只产生「模型建议（待人工确认）」；确认后才可固化正式标签。重新运行产生新批次，不覆盖正式标签。</div></div>';
+    return '<div class="filters"><span class="ev-note">步骤：⓪ 图谱依赖检查 → ① 选择模型 → ② 选择对象 → ③ 查看默认参数 → ④ 临时调整（可选）→ ⑤ 运行 → 结果与分类 → 确认与固化</span></div>' +
+      '<div class="mini-h">① 选择模型</div>' + modelCards(true) +
+      '<div class="mini-h" style="margin-top:12px">② 选择分析对象（仅展示该模型支持的对象）</div>' + objPicker() +
+      '<div class="card" style="margin-top:12px"><h3>③ 平台默认参数（只读）</h3>' +
+      '<div class="filters"><span class="btn sm ' + (SHOWP.def ? 'primary' : 'ghost') + '" data-ml="showp|def|">' + (SHOWP.def ? '收起默认参数' : '查看默认参数') + '</span>' +
+      '<span class="ev-note">默认加载，无需先配置即可运行</span></div>' + (SHOWP.def ? defaultTable(base) : '') + '</div>' +
+      gateCard(kind) + paramPanel + runBox;
+  }
+  function resultTab() {
+    var kind = cur(), k = KINDS[kind], s = st(kind);
+    if (!s.batch) return '<div class="card"><h3>结果与分类</h3><p class="hint">该运行单元（' + esc(k.name) + ' · ' + esc(k.scope) + '）尚未运行。</p>' +
+      '<div class="actions"><span class="btn primary" data-ml="goto|run|">去「运行分析」选择并运行</span></div>' +
+      '<div class="tbl-cap">本版为按需运行：初始化不自动计算任何模型，未运行则不展示结果。</div></div>';
+    var f = FILTER[kind], body;
+    if (k.family === 'kraljic') body = svgScatterKR(kind, 760, 360) + '<div class="mini-h">四象限统计（点击筛选）</div><div class="quadgrid">' + QUAD.map(function (q) {
       var n = s.batch.items.filter(function (i) { return i.suggested === q; }).length;
       return '<div class="cell q' + QUAD.indexOf(q) + (f === q ? ' on' : '') + '" data-ml="quad|' + kind + '|' + esc(q) + '">' + esc(q) + ' <b>' + n + '</b></div>';
     }).join('') + '</div>';
     else if (k.family === 'abc') body = chartPareto(kind, 760, 340) + '<div class="mini-h">ABC 分布（点击筛选）</div><div class="nine" style="grid-template-columns:repeat(3,1fr)">' + ABC.map(function (a) {
-      var n = Object.keys(labels(kind, 'current')).filter(function (id) { return labels(kind, 'current')[id] === a; }).length;
-      return '<div class="cell' + (f === a ? ' on' : '') + '" data-ml="abc|' + kind + '|' + a + '">' + a + ' 类 <b>' + n + '</b><div class="c-l">' + (n / Object.keys(labels(kind, 'current')).length * 100).toFixed(1) + '%</div></div>';
+      var cc = labels(kind, 'current'), n = Object.keys(cc).filter(function (id) { return cc[id] === a; }).length;
+      return '<div class="cell' + (f === a ? ' on' : '') + '" data-ml="abc|' + kind + '|' + a + '">' + a + ' 类 <b>' + n + '</b></div>';
     }).join('') + '</div>';
     else {
       var mode = MODE[kind] || 'metric';
       body = '<div class="filters"><span class="btn sm ' + (mode === 'metric' ? 'primary' : 'ghost') + '" data-ml="mode|' + kind + '|metric">模式 A：指标分布</span>' +
         '<span class="btn sm ' + (mode === 'grid' ? 'primary' : 'ghost') + '" data-ml="mode|' + kind + '|grid">模式 B：分类分布（九宫格）</span>' +
-        '<span class="ev-note">先看真实指标分布 → 再叠加分类边界与九宫格</span></div>' +
-        (mode === 'metric' ? svgScatterABC(kind, 760, 360) : gridABC(kind));
+        '<span class="ev-note">先看真实指标分布，再看边界与九宫格</span></div>' + (mode === 'metric' ? svgScatterABC(kind, 760, 360) : gridABC(kind));
     }
-    var list = listTable(kind);
-    return statusBar(kind) + kindSel() + body + '<div class="mini-h">对象清单' + (f ? '（筛选：' + esc(f) + '）' : '') + '</div>' + list;
+    return statusBar(kind) + body + '<div class="mini-h">对象清单' + (f ? '（筛选：' + esc(f) + '）' : '') + '</div>' + listTable(kind);
+  }
+  function statusBar(kind) {
+    var s = st(kind), b = s.batch, adj = Object.keys(s.overrides).length;
+    if (!b) return '<div class="taskbar">' + U.tag(KINDS[kind].name, 'b') + U.tag('未运行', '') + '<span class="ev-note">请到「运行分析」运行该运行单元</span></div>';
+    return '<div class="taskbar" style="margin-bottom:10px">' + U.tag(KINDS[kind].name, 'b') + statusChip(kind) +
+      '<span class="ev-note">本次运行 ' + esc(b.runAt) + '｜参数来源 ' + (b.tempUsed ? '<b>临时调整</b>' : '平台默认') + '｜模型版本 ' + esc(b.version) + '｜数据截止 ' + esc(b.cutoff) +
+      (b.graphVersion ? '｜<b>图谱版本</b> ' + esc(b.graphVersion) + '（' + esc(b.graphStatus || '') + '）｜指标版本 ' + esc(b.metricVersion || '—') + '｜数据版本 ' + esc(b.dataVersion || '—') : '') + '</span>' +
+      '<span class="spacer"></span><span class="ev-note">有效对象 ' + b.items.filter(function (i) { return i.label !== '—'; }).length + '｜未分类 ' + b.unclassified.length + '｜人工调整 ' + adj + '</span></div>';
   }
   function listTable(kind) {
     var k = KINDS[kind], s = st(kind), f = FILTER[kind];
-    var cur = labels(kind, 'current');
-    var rows = s.batch.items.filter(function (i) { return !f || cur[i.id] === f || (f.length <= 1 && i.metrics.abc === f); });
+    var curL = labels(kind, 'current');
+    var rows = s.batch.items.filter(function (i) { return !f || curL[i.id] === f || (f.length <= 1 && i.metrics.abc === f); });
     return U.table({ head: ['对象', '名称', k.family === 'kraljic' ? '利润影响' : '价值贡献', k.family === 'kraljic' ? '供应风险' : 'CV', '模型建议', '人工确认', '正式标签', '操作'],
       rows: rows.map(function (i) {
         var ov = s.overrides[i.id];
@@ -371,147 +560,96 @@
           '<span class="ev-btn" data-ml="item|' + kind + '|' + esc(i.id) + '">依据</span>' + (ov ? ' <span class="btn sm ghost" data-ml="undo|' + kind + '|' + esc(i.id) + '">撤销调整</span>' : '')];
       }), raw: true, note: '共 ' + rows.length + ' 个对象（点击「依据」查看计算明细与证据链；模型建议与人工确认分列保存，互不覆盖）' });
   }
-  function confirmTab(kind) {
-    var s = st(kind), k = KINDS[kind], d = diff(kind);
-    var adjIds = Object.keys(s.overrides);
-    var labels4 = k.family === 'kraljic' ? QUAD : NINE;
-    return statusBar(kind) + kindSel() +
-      U.kpiRow([{ label: '待确认对象', value: s.batch.items.length, sub: '模型建议 ' + s.batch.runAt },
+  function confirmTab() {
+    var kind = cur(), s = st(kind), k = KINDS[kind];
+    if (!s.batch) return '<div class="card"><h3>确认与固化</h3><p class="hint">该运行单元尚未运行，暂无可确认的分类结果。</p>' +
+      '<div class="actions"><span class="btn primary" data-ml="goto|run|">去「运行分析」</span></div></div>';
+    var d = diff(kind), adjIds = Object.keys(s.overrides);
+    var labels4 = k.family === 'kraljic' ? QUAD : (k.family === 'abc' ? ABC : NINE);
+    var cur4 = labels(kind, 'current');
+    var counts = labels4.map(function (x) { return [x, Object.keys(cur4).filter(function (id) { return cur4[id] === x; }).length]; });
+    return statusBar(kind) +
+      U.kpiRow([{ label: '待确认对象', value: s.batch.items.length, sub: s.batch.runAt + ' 运行' },
         { label: '人工调整', value: adjIds.length, sub: adjIds.slice(0, 4).join('/') || '暂无' },
         { label: '未分类对象', value: s.batch.unclassified.length, sub: s.batch.unclassified.slice(0, 4).join('/') || '无' },
         { label: '确认状态', value: s.confirmed ? '已确认' : '待人工确认', sub: s.confirmed ? s.confirmed.at + ' · ' + s.confirmed.by : '确认后才可固化' }]) +
-      '<div class="card" style="margin-top:14px"><h3>人工确认与调整</h3>' +
-      '<p class="hint">模型建议与人工确认分别保存：调整不会篡改模型原始计算结果（可在对象「依据」中同时看到两者）</p>' +
-      '<div class="filters"><span class="btn primary sm" data-ml="confirm|' + kind + '|">确认全部（接受模型建议 + 已有调整）</span>' +
-      '<span class="ev-note">单个调整：在下方清单点「调整」；批量调整：勾选后统一设置</span></div>' +
-      '<div class="grid c2" style="margin-top:10px"><div><div class="mini-h">单个调整（需填写原因）</div>' +
-      '<div class="filters"><select id="ml-obj">' + s.batch.items.slice(0, 60).map(function (i) { return '<option value="' + esc(i.id) + '">' + esc(i.id + ' ' + i.name + '（建议 ' + i.suggested + '）') + '</option>'; }).join('') + '</select>' +
+      '<div class="card" style="margin-top:14px"><h3>① 人工确认与调整</h3>' +
+      '<p class="hint">模型建议与人工确认分别保存；调整不篡改模型原始计算结果（可在对象「依据」中同时看到）</p>' +
+      '<div class="actions"><span class="btn primary sm" data-ml="confirm|' + kind + '|">确认全部（接受模型建议 + 已有调整）</span>' +
+      '<span class="btn ghost sm" data-ml="goto|result|">返回结果分布</span></div>' +
+      '<div class="grid c2" style="margin-top:10px"><div><div class="mini-h">单个调整（需填原因）</div>' +
+      '<div class="filters"><select id="ml-obj">' + s.batch.items.slice(0, 80).map(function (i) { return '<option value="' + esc(i.id) + '">' + esc(i.id + ' ' + i.name + '（建议 ' + i.suggested + '）') + '</option>'; }).join('') + '</select>' +
       '<select id="ml-label">' + labels4.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>' +
-      '<input id="ml-reason" placeholder="调整原因（必填）" style="flex:1;min-width:180px">' +
+      '<input id="ml-reason" placeholder="调整原因（必填）" style="flex:1;min-width:170px">' +
       '<span class="btn primary sm" data-ml="adjust|' + kind + '|single">提交调整</span></div></div>' +
       '<div><div class="mini-h">批量调整</div>' +
-      '<div class="filters"><input id="ml-ids" placeholder="对象编码，逗号分隔（如 M001,M003）" style="flex:1;min-width:180px">' +
+      '<div class="filters"><input id="ml-ids" placeholder="对象编码，逗号分隔" style="flex:1;min-width:170px">' +
       '<select id="ml-label2">' + labels4.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>' +
-      '<input id="ml-reason2" placeholder="批量调整原因（必填）" style="flex:1;min-width:160px">' +
-      '<span class="btn sm primary" data-ml="adjust|' + kind + '|batch">批量提交</span></div>' +
-      '<div class="tbl-cap">批量调整与单个调整一样，都会写入人工调整历史（操作者/时间/原因）</div></div></div></div>' +
-      '<div class="card" style="margin-top:14px"><h3>查看差异（上一正式版本 ↔ 本次运行）</h3>' +
-      '<p class="hint">上一正式版本：' + esc(d.base) + '｜本次：' + esc(d.cur) + '</p>' +
-      U.table({ head: ['对象', '名称', '上一正式分类', '本次分类', '模型建议', '是否人工调整', '状态'],
-        rows: d.rows.filter(function (r) { return r.status !== '保持不变' || r.adjusted; }).slice(0, 20).map(function (r) {
-          return [r.id, r.name, r.prev, r.next, r.suggested, r.adjusted ? U.tag('已调整', 'warn') : '—', U.statusTag(r.status === '保持不变' ? '正常' : (r.status === '无法分类' ? '数据缺口' : '待确认'))];
-        }), raw: true, note: '仅列出发生变化或有人工调整的对象；「分类发生变化」需人工确认后才会进入新的正式标签' }) +
-      '<div class="tbl-cap">重新运行只会产生新的待确认批次，<b>不会覆盖已有正式标签</b>；差异表中的「上一正式分类」来自上一固化版本</div></div>';
-  }
-  function freezeTab(kind) {
-    var s = st(kind);
-    var labels4 = KINDS[kind].family === 'kraljic' ? QUAD : (KINDS[kind].family === 'abc' ? ABC : NINE);
-    var cur = labels(kind, 'current');
-    var counts = labels4.map(function (x) { return [x, Object.keys(cur).filter(function (id) { return cur[id] === x; }).length]; });
-    var hist = s.history.slice(0, 12);
-    return statusBar(kind) + kindSel() +
-      '<div class="card accent"><h3>固化前确认摘要</h3>' +
-      '<p class="hint">固化后形成正式标签版本，业务画像与策略模块才能读取；固化前请核对下列内容</p>' +
-      U.kpiRow([{ label: '本次分类对象', value: s.batch.items.length }, { label: '人工调整', value: Object.keys(s.overrides).length },
-        { label: '未分类对象', value: s.batch.unclassified.length }, { label: '当前状态', value: s.frozen ? '已固化' : (s.confirmed ? '已确认 · 待固化' : '待人工确认') }]) +
+      '<input id="ml-reason2" placeholder="批量调整原因（必填）" style="flex:1;min-width:150px">' +
+      '<span class="btn sm primary" data-ml="adjust|' + kind + '|batch">批量提交</span></div></div></div></div>' +
+      '<div class="card" style="margin-top:14px"><h3>② 固化前摘要与正式标签</h3>' +
+      '<p class="hint">固化后形成正式标签版本，业务画像与策略模块才能读取；固化必须保留<b>所用图谱版本 / 指标版本 / 数据版本</b>，图谱更新后历史标签不被悄悄改变</p>' +
+      U.table({ head: ['固化依据', '内容'], rows: [
+        ['模型名称与配置', KINDS[kind].name + '｜' + esc(s.batch.version) + '｜参数来源 ' + (s.batch.tempUsed ? '平台默认 + 本次临时调整' : '平台默认')],
+        ['运行时间', esc(s.batch.runAt)],
+        ['所用图谱版本', esc(s.batch.graphVersion || '—') + '（' + esc(s.batch.graphStatus || '—') + '）'],
+        ['所用指标版本', esc(s.batch.metricVersion || '—') + '｜数据版本 ' + esc(s.batch.dataVersion || '—') + '｜实际建模 ' + esc(s.batch.buildModel || '—')],
+        ['原始分析结果', '模型建议分类（与人工确认分列保存，详见「结果与分类」）'],
+        ['人工调整记录', adjIds.length + ' 项（' + (adjIds.slice(0, 4).join('/') || '暂无') + '）｜原因逐条留痕'],
+        ['最终标签结果', s.frozen ? esc(s.frozen.version) + '（已固化）' : '尚未固化']
+      ], cls: 'compact', note: '标签固化保留完整追溯依据，供「分析与策略」及画像使用' }) +
       U.table({ head: ['分类', '对象数量'], rows: counts, note: '影响范围：业务画像「价值分类与采购组合定位」、策略体系与策略主动备料（固化后才可读取）' }) +
       '<div class="actions"><span class="btn primary sm" data-ml="freeze|' + kind + '|">固化正式标签</span>' +
       '<span class="btn ghost sm" data-ml="unfreeze|' + kind + '|">撤销本次固化</span>' +
-      '<span class="btn ghost sm" data-ml="rerun|' + kind + '|">重新运行模型</span>' +
+      '<span class="btn ghost sm" data-ml="run|' + kind + '|">重新运行（产生新批次）</span>' +
       '<span class="ev-note">' + (s.frozen ? '当前正式版本 ' + esc(s.frozen.version) + '（' + esc(s.frozen.at) + '）' : '尚未固化：当前仅为模型建议/预览') + '</span></div></div>' +
-      '<div class="grid c2" style="margin-top:14px"><div class="card"><h3>标签版本</h3>' +
-      U.table({ head: ['标签版本', '固化时间', '基于模型版本', '人工调整', '状态'], rows: (s.frozen ? [[s.frozen.version, s.frozen.at, s.frozen.modelVersion, s.frozen.summary.adjust, U.tag('当前正式', 'ok')]] : []).concat(
-        s.prevFrozen ? [[s.prevFrozen.version, s.prevFrozen.at, s.prevFrozen.modelVersion, s.prevFrozen.summary.adjust, U.tag('历史（已撤销或上一版）', '')]] : []),
-        raw: true, note: '撤销固化不等于删除历史：历史版本与调整记录全部保留，可追溯任意时间点的分类状态' }) + '</div>' +
-      '<div class="card"><h3>操作历史（模型运行 / 人工调整 / 确认 / 固化 / 撤销）</h3>' +
-      U.table({ head: ['时间', '操作', '对象', '调整前 → 后', '原因 / 说明', '操作者'], rows: hist.map(function (h) {
-        return [h.at, h.action, h.obj || '—', h.from ? (h.from + ' → ' + h.to) : '—', h.reason || h.note || '—', h.by];
-      }), note: '共 ' + s.history.length + ' 条记录' }) + '</div></div>';
+      '<div class="grid c2" style="margin-top:14px"><div class="card"><h3>③ 重新运行的差异（上一正式 ↔ 本次）</h3>' +
+      '<p class="hint">上一正式版本：' + esc(d.base) + '｜本次：' + esc(d.cur) + '</p>' +
+      U.table({ head: ['对象', '名称', '上一正式', '本次', '模型建议', '人工调整', '状态'],
+        rows: d.rows.filter(function (r) { return r.status !== '保持不变' || r.adjusted; }).slice(0, 18).map(function (r) {
+          return [r.id, r.name, r.prev, r.next, r.suggested, r.adjusted ? U.tag('已调整', 'warn') : '—', U.statusTag(r.status === '保持不变' ? '正常' : (r.status === '无法分类' ? '数据缺口' : '待确认'))];
+        }), raw: true, note: '重新运行不会自动覆盖正式标签；需人工重新确认后才会更新' }) + '</div>' +
+      '<div class="card"><h3>④ 操作历史</h3>' + U.table({ head: ['时间', '操作', '对象', '调整前 → 后', '原因 / 说明', '操作者'],
+        rows: s.history.slice(0, 12).map(function (h) { return [h.at, h.action, h.obj || '—', h.from ? (h.from + ' → ' + h.to) : '—', h.reason || h.note || '—', h.by]; }),
+        note: '共 ' + s.history.length + ' 条；撤销固化不删除历史，可追溯任意时间点的分类状态' }) + '</div></div>';
   }
   function crossTab() {
-    var c = cross(CROSSDIR);
+    var na = !ran('matABC'), nb = !ran('matKR');
+    if (na || nb) {
+      return '<div class="card"><h3>材料 ABC+XYZ ↔ 材料卡拉杰克 交叉分析</h3>' +
+        '<p class="hint">交叉分析只使用双方<b>正式固化</b>的标签，且需要先各自完成运行；当前尚未运行：' +
+        esc([na ? '材料 ABC+XYZ' : '', nb ? '材料卡拉杰克' : ''].filter(Boolean).join('、')) + '。</p>' +
+        '<div class="actions">' + (na ? '<span class="btn primary" data-ml="enter|matABC|">去运行「材料 ABC+XYZ」</span>' : '') +
+        (nb ? '<span class="btn primary" data-ml="enter|matKR|">去运行「材料卡拉杰克」</span>' : '') + '</div>' +
+        '<div class="tbl-cap">本版为按需运行：未运行的运行单元不展示交叉矩阵，避免全 0 矩阵被误读为业务结论。</div></div>';
+    }
     return '<div class="filters"><span class="btn sm ' + (CROSSDIR === 'abc2kr' ? 'primary' : 'ghost') + '" data-ml="dir|abc2kr|">从 ABC+XYZ 看卡拉杰克</span>' +
       '<span class="btn sm ' + (CROSSDIR === 'kr2abc' ? 'primary' : 'ghost') + '" data-ml="dir|kr2abc|">从卡拉杰克看 ABC+XYZ</span>' +
-      '<span class="ev-note">交叉分析只使用双方【已固化】的正式标签；未固化时明确标注为「模拟交叉分布」</span></div>' + crossMatrix(CROSSDIR);
+      '<span class="ev-note">本次只保留材料 ABC+XYZ ↔ 材料卡拉杰克的交叉分析（不扩展 SKU / 供应商交叉）</span></div>' + crossMatrix(CROSSDIR) +
+      '<div class="tbl-cap">两模型独立运行、独立确认；只有双方<b>正式固化</b>的标签才作为正式交叉依据，否则标注「模拟交叉分布」</div>';
+  }
+  function runsTab() {
+    return U.table({ head: ['运行时间', '固定模型', '运行单元', '参数来源', '参数快照', '图谱 / 指标 / 数据版本', '有效对象', '未分类', '状态', '操作'],
+      rows: RUNS.map(function (r, i) {
+        var b = st(r.kind).batch && st(r.kind).batch.runAt === r.at ? st(r.kind).batch : null;
+        return [r.at, esc(modelDef(r.model).name), esc(r.label), r.tempUsed ? U.tag('临时调整', 'warn') : '平台默认',
+          'A ' + r.params.cumA + '%/B ' + r.params.cumB + '% · X ' + r.params.xMax + '/Y ' + r.params.yMax + ' · 分界 ' + r.params.split,
+          r.graphVersion ? esc(r.graphVersion) + ' / ' + esc(r.metricVersion || '—') + ' / ' + esc(r.dataVersion || '—') : '—（v0.6 前无绑定）',
+          r.objects - r.unclassified, r.unclassified, r.status, '<span class="ev-btn" data-ml="snap|' + i + '|">查看参数快照</span>'];
+      }), raw: true,
+      note: '每次运行独立记录并保存实际参数快照 + 所用图谱 / 指标 / 数据版本，便于结果复现与追溯；' + (RUNS.length ? '' : '尚无运行记录——本版按需运行，初始化不会自动计算。') }) +
+      '<div class="tbl-cap">历史运行记录、参数快照与模型版本保留在此页，不占用主界面空间。</div>';
   }
   function render(p, tab) {
     tab = tab || 'catalog';
-    if (!S.matABC) init();
-    var Z = global.BIZ;
-    var body;
-    if (tab === 'dist') body = distTab(SEL);
-    else if (tab === 'confirm') body = confirmTab(SEL);
-    else if (tab === 'freeze') body = freezeTab(SEL);
-    else if (tab === 'cross') body = crossTab();
-    else if (tab === 'catalog') body = catalogTab();
-    else if (tab === 'config') body = configTab();
-    else if (tab === 'test') body = testTab();
-    else body = runTab();
-    return '<div class="sec"><h2>分析模型</h2><span class="line"></span>' + U.tag('业务建模', 'b') + U.tag('演示数据 · 未接后端', 'demo') + '</div>' +
-      '<div class="tabs">' + TABS.map(function (t) { return '<span class="tab' + (t.id === tab ? ' active' : '') + '" data-tab="' + t.id + '">' + esc(t.label) + '</span>'; }).join('') + '</div>' + body +
-      '<div class="tbl-cap">状态说明：<b>模型计算结果</b>（待人工确认）→ <b>人工确认结果</b>（可调整、可撤销）→ <b>正式生效标签</b>（固化后供业务画像 / 策略 / 备料调用）。严禁模型运行后直接把结果当作正式标签。</div>';
-  }
-  function catalogTab() {
-    var Z = global.BIZ, cat = Z.catalog();
-    return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-ml="runall|0|">运行全部模型</span>' +
-      '<span class="ev-note">模型结果由统一 MOCK 数据实时计算，可在「分布与分类」查看真实点位分布</span></div>' +
-      U.table({ head: ['模型编码', '模型名称', '阶段', '适用对象', '模型说明', '当前版本', '状态', '最近运行', '最近结果'],
-        rows: cat.map(function (m) { var s = S[m.kindKey]; return [m.id, m.name, m.stage, m.obj, m.desc, m.version, m.status, m.last, m.result]; }),
-        note: '共 ' + cat.length + ' 个模型：SKU / 材料 各 3 个（ABC · XYZ · 卡拉杰克），供应商 2 个（ABC · 卡拉杰克，不做 XYZ）' });
-  }
-  function configTab() {
-    var M = global.MODELS, c = M.config();
-    return '<div class="tip" style="margin-bottom:10px">模型定义与参数配置沿用上一版；调整参数后请到「测试与验证」试运行，再到「确认与调整」确认新的批次。</div>' +
-      '<div class="grid c2"><div class="card accent"><h3>ABC 模型配置（按对象区分口径）</h3>' +
-      U.table({ head: ['分析对象', '价值口径', '统计周期', '统计范围'], rows: [
-        ['SKU', '销售收入（年需求 × 成品单价）', '近 12 个月', '企业整体'],
-        ['材料', '统计期消耗金额 = 消耗数量 × 当月单价', '近 12 个月', '企业整体'],
-        ['供应商', '采购金额贡献（OEM 取代工金额）', '近 12 个月', '企业整体']], cls: 'compact' }) +
-      '<div class="filters" style="margin-top:10px"><label class="ob-k">A 类阈值(%)</label><input id="an-cumA" type="number" value="' + c.cumA + '" style="width:90px">' +
-      '<label class="ob-k">B 类阈值(%)</label><input id="an-cumB" type="number" value="' + c.cumB + '" style="width:90px"></div></div>' +
-      '<div class="card"><h3>XYZ 模型配置（仅 SKU 与材料）</h3>' +
-      '<div class="tbl-cap">CV = 需求标准差 / 需求平均值；X 稳定 / Y 中等波动 / Z 高波动或间歇性需求</div>' +
-      U.table({ head: ['配置项', '取值'], rows: [['需求统计周期', '材料：近 24 个月月度消耗；SKU：近 12 周需求'], ['X 阈值（CV <）', c.xMax], ['Y 阈值（CV <）', c.yMax],
-        ['零需求期间', '≥3 期降为 Y；≥6 期判 Z'], ['间歇性/异常值', '零需求与尖峰单独标注，不单独判 Z']], cls: 'compact' }) +
-      '<div class="filters" style="margin-top:10px"><label class="ob-k">X 阈值</label><input id="an-xMax" type="number" step="0.05" value="' + c.xMax + '" style="width:90px">' +
-      '<label class="ob-k">Y 阈值</label><input id="an-yMax" type="number" step="0.05" value="' + c.yMax + '" style="width:90px"></div></div></div>' +
-      '<div class="card" style="margin-top:14px"><h3>卡拉杰克模型配置</h3>' +
-      U.table({ head: ['对象', '利润影响', '供应风险'], rows: [
-        ['材料', '采购金额占比 / 成本占比 / 关联 SKU 重要度 / 缺料影响', '供应商数 / 集中度 / LT / 波动 / 单源 / 替代与认证 / 产能'],
-        ['SKU', '销售收入 / 利润贡献 / 关键材料成本 / 缺货影响 / 重点市场', '关键材料风险 / 单源 / LT / 替代难度 / 代工产能 / 委外交付'],
-        ['供应商', '采购金额 / 所供材料价值 / 关键 SKU / 替换影响', '依赖 / 可替代 / 财务 / 产能 / 交付 / 质量 / 地域（OEM 另加委外履约）']], cls: 'compact' }) +
-      '<div class="filters" style="margin-top:8px"><label class="ob-k">高低分界值</label><input id="an-split" type="number" value="' + c.split + '" style="width:90px">' +
-      '<span class="ev-note">≥ 分界值判为高；卡拉杰克不由 ABC+XYZ 标签机械映射</span></div>' +
-      '<div class="mini-h">因素权重倍率（1 = 默认权重）</div><div class="filters">' +
-      ['供应商集中度', '替代料可用性与认证', '采购提前期', '关键材料供应风险'].map(function (kk) {
-        return '<label class="ob-k">' + esc(kk) + '</label><input type="number" step="0.5" min="0" value="' + ((c.W_OVERRIDE || {})[kk] || 1) + '" data-w="' + esc(kk) + '" style="width:74px">';
-      }).join('') + '</div>' +
-      '<div class="actions"><span class="btn primary sm" data-ml="rerun-sel|' + SEL + '|">按当前参数重新运行所选模型</span><span class="btn ghost sm" id="an-reset">恢复默认参数</span></div></div>';
-  }
-  function testTab() {
-    var Z = global.BIZ, r = Z.state.lastRun[0];
-    if (!r) return '<div class="tip">尚未试运行：在「模型配置」调整参数后点「试运行」，这里显示前后对比（<b>试运行结果不会覆盖正式标签</b>）。</div>';
-    var cnt = function (o) { return Object.keys(o).filter(function (k) { return o[k] && k !== '—'; }).map(function (k) { return k + ' ' + o[k]; }).join(' · '); };
-    return '<div class="tip">试运行参数：' + esc(JSON.stringify(r.cfg)) + '｜运行时间 ' + esc(r.at) + '｜结果未固化</div>' +
-      U.kpiRow([{ label: '发生变化的对象', value: r.changes.length, sub: '共 83 个对象' },
-        { label: 'SKU 分类（前 → 后）', value: cnt(r.before) + ' → ' + cnt(r.after) },
-        { label: '材料分类（前 → 后）', value: cnt(r.beforeMat) + ' → ' + cnt(r.afterMat) },
-        { label: '供应商分类（前 → 后）', value: cnt(r.beforeSup) + ' → ' + cnt(r.afterSup) }]) +
-      U.table({ head: ['对象类型', '编码', '名称', '变化'], rows: r.changes.slice(0, 14).map(function (c) { return [{ sku: 'SKU', mat: '材料', sup: '供应商' }[c.kind], c.id, c.name, c.moved]; }),
-        note: '共 ' + r.changes.length + ' 个对象变化' }) +
-      '<div class="actions"><span class="btn primary sm" data-ml="rerun-sel|' + SEL + '|">按当前参数重新运行为新批次</span>' +
-      '<span class="ev-note">试运行只比较参数差异；确认与固化在「确认与调整」「固化与版本」中完成</span></div>';
-  }
-  function runTab() {
-    var Z = global.BIZ;
-    return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-ml="run|' + SEL + '|">按正式版本运行所选模型</span>' +
-      '<span class="ev-note">运行使用：当前正式模型参数 + 数据截止 2026-12-10 06:35；结果进入「待人工确认」</span></div>' +
-      U.table({ head: ['运行时间', '模型 / 范围', '模型版本', '数据范围', '状态', '成功对象', '失败对象', '结果生成情况'],
-        rows: Z.runs.slice(0, 10).map(function (r) { return [r.at, r.model, r.version, r.scope, r.status, r.ok, r.fail, r.note]; }),
-        note: '运行记录可追溯到模型版本、数据范围与运行时间；<b>正式标签只在固化后生效</b>' });
+    var body = tab === 'catalog' ? catalogTab() : tab === 'run' ? runTab() : tab === 'result' ? resultTab()
+      : tab === 'confirm' ? confirmTab() : tab === 'cross' ? crossTab() : runsTab();
+    return '<div class="sec"><h2>分析模型</h2><span class="line"></span>' + U.tag('业务建模', 'b') + U.tag('3 个固定模型 · 6 个运行单元', 'b') + U.tag('演示数据 · 未接后端', 'demo') + '</div>' +
+      tabsHtml(tab) + body +
+      '<div class="tbl-cap">状态说明：<b>模型建议（待人工确认）</b> → <b>人工确认结果</b>（可调整、可撤销）→ <b>正式生效标签</b>（固化后供业务画像 / 策略 / 备料调用）；临时参数只作用于本次运行并随结果保存快照。</div>';
   }
 
-  /* ============================ 交互 ============================ */
+  /* ============================ 交互（事件委托，覆盖 #view 与抽屉） ============================ */
   function crossCell(dir, row, col) {
     var c = cross(dir), ids = (c.matrix[row] || {})[col] || [];
     if (!ids.length) { U.toast('该交叉单元没有对象'); return; }
@@ -522,15 +660,26 @@
         return [id, M.nameOf('mat', id), f.nine, f.kraljic.quad, '<span class="ev-btn" data-mlop="' + esc(id) + '">打开材料画像</span>'];
       }), raw: true, note: '共 ' + ids.length + ' 个对象｜' + esc(c.note) }) });
   }
+  function snapDetail(i) {
+    var r = RUNS[i]; if (!r) return;
+    U.drawer({ title: esc('参数快照 · ' + r.label), tag: U.tag(r.tempUsed ? '本次临时调整' : '平台默认参数', r.tempUsed ? 'warn' : 'ok'),
+      body: U.table({ head: ['项', '值'], rows: [['运行时间', r.at], ['固定模型', modelDef(r.model).name], ['运行单元', r.label],
+        ['参数来源', r.tempUsed ? '平台默认 + 本次临时调整' : '平台默认参数（未做临时调整）'],
+        ['ABC A/B 阈值', r.params.cumA + '% / ' + r.params.cumB + '%'], ['XYZ X/Y 阈值', r.params.xMax + ' / ' + r.params.yMax],
+        ['卡拉杰克高低分界', r.params.split], ['因素权重倍率', JSON.stringify(r.params.W_OVERRIDE || {}) + '（空 = 默认）'],
+        ['所用图谱版本', (r.graphVersion || '—') + '（模型运行必须绑定图谱版本）'],
+        ['所用指标 / 数据版本', (r.metricVersion || '—') + ' / ' + (r.dataVersion || '—')],
+        ['对象数 / 未分类', r.objects + ' / ' + r.unclassified], ['状态', r.status]], cls: 'compact',
+        note: '该快照为本次运行实际使用的参数，与结果一起保存，用于结果复现；<b>不反向修改平台默认参数</b>' }) });
+  }
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-mlop]');
     if (b && U.openProfile) U.openProfile('mat', b.dataset.mlop);
   });
-  /* 抽屉内的动作（证据链 / 依据 / 撤销）—— 这些元素不在 #view 内，需要单独的委托 */
+  /* 抽屉内的动作需要单独委托（不在 #view 作用域内） */
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-ml]'); if (!b) return;
-    var db = U.$('#drawerBody');
-    if (!db || !db.contains(b)) return;
+    var db = U.$('#drawerBody'); if (!db || !db.contains(b)) return;
     var a = b.dataset.ml.split('|'), act = a[0], kind = a[1], arg = a[2];
     if (act === 'ev') { evidence(kind, arg); return; }
     if (act === 'item') { itemDetail(kind, arg); return; }
@@ -539,35 +688,65 @@
   function after(host, p, tab) {
     tab = tab || 'catalog';
     U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('analytics', { tab: t.dataset.tab }); }; });
-    var ks = U.$('#ml-kind', host);
-    if (ks) ks.onchange = function () { SEL = ks.value; U.paintView(); };
-    var M = global.MODELS;
-    var bindCfg = function (id, fn) { var el = U.$(id, host); if (!el) return; el.onchange = el.oninput = function () { fn(parseFloat(el.value)); }; };
-    if (tab === 'config') {
-      bindCfg('#an-cumA', function (v) { M.setConfig({ cumA: v }); });
-      bindCfg('#an-cumB', function (v) { M.setConfig({ cumB: v }); });
-      bindCfg('#an-xMax', function (v) { M.setConfig({ xMax: v }); });
-      bindCfg('#an-yMax', function (v) { M.setConfig({ yMax: v }); });
-      bindCfg('#an-split', function (v) { M.setConfig({ split: v }); });
-      U.$$('input[data-w]', host).forEach(function (el) { el.onchange = el.oninput = function () { var o = {}; o[el.dataset.w] = parseFloat(el.value) || 1; M.setConfig({ W_OVERRIDE: o }); }; });
-      var rs = U.$('#an-reset', host);
-      if (rs) rs.onclick = function () { M.setConfig({ cumA: 80, cumB: 95, xMax: 0.25, yMax: 0.5, split: 50, resetWeights: true }); U.toast('已恢复默认模型参数'); U.paintView(); };
+    /* 临时参数输入（只写 TEMP，绝不触碰平台默认配置） */
+    if (tab === 'run') {
+      var bind = function (id, key) { var el = U.$(id, host); if (!el) return; el.onchange = el.oninput = function () {
+        var v = parseFloat(el.value);
+        if (isNaN(v)) delete TEMP[key]; else TEMP[key] = v;
+      }; };
+      ['#tp-cumA:cumA', '#tp-cumB:cumB', '#tp-xMax:xMax', '#tp-yMax:yMax', '#tp-split:split'].forEach(function (x) {
+        var parts = x.split(':'); bind(parts[0], parts[1]);
+      });
+      U.$$('input[id^="tw-"]', host).forEach(function (el) {
+        el.onchange = el.oninput = function () {
+          var w = el.id.slice(3), v = parseFloat(el.value);
+          TEMP.W_OVERRIDE = TEMP.W_OVERRIDE || {};
+          if (isNaN(v) || v === 1) delete TEMP.W_OVERRIDE[w]; else TEMP.W_OVERRIDE[w] = v;
+          if (!Object.keys(TEMP.W_OVERRIDE).length) delete TEMP.W_OVERRIDE;
+        };
+      });
     }
     host.onclick = function (e) {
       var b = e.target.closest('[data-ml]'); if (!b) return;
-      var a = b.dataset.ml.split('|'), act = a[0], kind = a[1], arg = a[2], arg3 = a[3];
+      var a = b.dataset.ml.split('|'), act = a[0], k1 = a[1], arg = a[2], arg3 = a[3], kind = k1 || cur();
+      if (act === 'pickmodel') { SELM.model = k1; if (modelDef(k1).objs.indexOf(SELM.obj) < 0) SELM.obj = modelDef(k1).objs[0]; TEMP = {}; U.paintView(); return; }
+      if (act === 'pickobj') { SELM.obj = k1; TEMP = {}; U.paintView(); return; }
+      if (act === 'showp') { SHOWP[k1] = !SHOWP[k1]; U.paintView(); return; }
+      if (act === 'cleartemp') { TEMP = {}; U.toast('已清空本次临时调整'); U.paintView(); return; }
+      if (act === 'enter') {
+        var mk = modelOf(k1), ok = mk;
+        SELM.model = ok; SELM.obj = (k1.indexOf('sup') === 0 ? 'sup' : (k1.indexOf('sku') === 0 ? 'sku' : 'mat'));
+        U.go('analytics', { tab: ran(k1) ? 'result' : 'run' }); return;
+      }
+      if (act === 'goto') { U.go('analytics', { tab: k1 }); return; }
+      if (act === 'gatefix') {
+        var E = global.ENG;
+        if (E) {
+          if (!E.dataComplete()) E.retryDataJob('JOB-D04');
+          E.runMetricJob('JOB-M02');
+          E.runGraphJob('JOB-K02');
+        }
+        U.toast('已按依赖顺序补齐：数据引擎失败重试 → 指标引擎重新计算 → 知识图谱增量更新 → 当前图谱 ' + (E ? E.currentGraph().v : '—') + '（指标节点 ' + (E ? E.currentGraph().metricReady : '—') + '/22）→ 该模型已解锁');
+        U.paintView(); return;
+      }
+      if (act === 'run') {
+        if (TEMP.cumA !== undefined && TEMP.cumB !== undefined && TEMP.cumA >= TEMP.cumB) { U.toast('A 类阈值必须小于 B 类阈值'); return; }
+        var useTemp = Object.keys(TEMP).length > 0;
+        var batch = run(kind, useTemp ? JSON.parse(JSON.stringify(TEMP)) : null);
+        if (batch && batch.err) { U.toast('运行失败：' + batch.err); return; }
+        TEMP = {};                                    // 临时调整只作用于本次运行
+        U.toast('已运行 ' + KINDS[kind].name + '（' + (useTemp ? '本次临时参数' : '平台默认参数') + '）：产生待确认结果，未覆盖正式标签');
+        U.go('analytics', { tab: 'result' }); return;
+      }
+      if (act === 'snap') { snapDetail(parseInt(k1, 10)); return; }
       if (act === 'item') { itemDetail(kind, arg); return; }
       if (act === 'ev') { evidence(kind, arg); return; }
       if (act === 'cell' || act === 'quad' || act === 'abc') { FILTER[kind] = (FILTER[kind] === arg ? '' : arg); U.paintView(); return; }
       if (act === 'mode') { MODE[kind] = arg; U.paintView(); return; }
-      if (act === 'dir') { CROSSDIR = kind; U.paintView(); return; }
-      if (act === 'cross') { crossCell(a[1], a[2], a[3]); return; }
+      if (act === 'dir') { CROSSDIR = k1; U.paintView(); return; }
+      if (act === 'cross') { crossCell(kind, arg, arg3); return; }
       if (act === 'undo') { undoAdjust(kind, arg); U.toast('已撤销 ' + arg + ' 的人工调整（模型建议保持不变）'); U.paintView(); return; }
-      if (act === 'confirm') {
-        var cf = confirmAll(kind);
-        U.toast('已确认 ' + cf.total + ' 个对象（含人工调整 ' + cf.adjustCount + ' 个）→ 可执行「固化正式标签」');
-        U.paintView(); return;
-      }
+      if (act === 'confirm') { var cf = confirmAll(kind); U.toast('已确认 ' + cf.total + ' 个对象（含人工调整 ' + cf.adjustCount + ' 个）→ 可执行「固化正式标签」'); U.paintView(); return; }
       if (act === 'adjust') {
         if (arg === 'single') {
           var el1 = U.$('#ml-obj', host), el2 = U.$('#ml-label', host), el3 = U.$('#ml-reason', host);
@@ -588,33 +767,18 @@
         }
         U.paintView(); return;
       }
-      if (act === 'freeze') {
-        var f = freeze(kind);
-        if (f.err) { U.toast(f.err); return; }
-        U.toast('已固化为正式标签版本 ' + f.version + '（业务画像与策略模块可读取）'); U.paintView(); return;
-      }
-      if (act === 'unfreeze') {
-        var v = unfreeze(kind);
-        if (!v) { U.toast('当前没有已固化的标签版本'); return; }
-        U.toast('已撤销固化 ' + v + '（历史记录保留，可追溯）'); U.paintView(); return;
-      }
-      if (act === 'rerun' || act === 'rerun-sel' || act === 'run' || act === 'runall') {
-        var kinds = act === 'runall' ? Object.keys(KINDS) : [kind];
-        kinds.forEach(function (kk) {
-          run(kk);
-          global.BIZ.runs.unshift({ at: now(), model: KINDS[kk].name + '（重新运行）', version: st(kk).batch.version, scope: KINDS[kk].scope,
-            status: '成功 · 待人工确认', ok: st(kk).batch.items.length, fail: st(kk).batch.unclassified.length,
-            note: '产生新的待确认批次；正式标签未被覆盖' });
-        });
-        U.toast(kinds.length > 1 ? ('已运行 ' + kinds.length + ' 个模型（产生待确认批次）') : (KINDS[kind].name + ' 已重新运行：产生待确认批次，正式标签未被覆盖'));
-        U.paintView(); return;
-      }
+      if (act === 'freeze') { var f = freeze(kind); if (f.err) { U.toast(f.err); return; } U.toast('已固化为正式标签版本 ' + f.version + '（业务画像与策略模块可读取）'); U.paintView(); return; }
+      if (act === 'unfreeze') { var v = unfreeze(kind); if (!v) { U.toast('当前没有已固化的标签版本'); return; } U.toast('已撤销固化 ' + v + '（历史记录保留，可追溯）'); U.paintView(); return; }
     };
   }
-  /* 覆盖「业务建模 → 分析模型」的注册（model-lab.js 在 views-modeling.js 之后加载 → 后注册者生效） */
+
+  /* 覆盖「业务建模 → 分析模型」注册（model-lab.js 在 views-modeling.js 之后加载） */
   U.register('analytics', {
-    title: '分析模型', crumb: 'AI采购与供应链策略平台 · 业务建模 · 分析模型（分布 → 确认 → 固化 → 交叉）',
+    title: '分析模型', crumb: 'AI采购与供应链策略平台 · 业务建模 · 分析模型（3 个固定模型 · 6 个运行单元）',
     tabs: TABS, render: render, after: after
   });
-  global.MLAB.view = { render: render, after: after, TABS: TABS, itemDetail: itemDetail, evidence: evidence, cross: cross, crossMatrix: crossMatrix };
+  global.MLAB = Object.assign(global.MLAB, {
+    MODELS3: MODELS3, kindOf: kindOf, modelOf: modelOf, ran: ran, RUNS: RUNS, platformDefaults: platformDefaults,
+    view: { render: render, after: after, TABS: TABS }
+  });
 })(window);

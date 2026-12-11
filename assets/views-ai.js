@@ -142,7 +142,8 @@
       var alerts = M.alerts();
       return '' +
         '<div class="sec"><h2>AI 工作空间</h2><span class="line"></span>' +
-        U.tag('对话 + 产出物', 'b') + U.tag('演示数据 · 未连接真实 SAP', 'demo') + U.tag('AI 规则式（未接大模型）') + '</div>' +
+        U.tag('对话 + 产出物', 'b') + U.tag('三引擎递进', 'b') + U.tag('演示数据 · 未连接真实 SAP', 'demo') + U.tag('AI 规则式（未接大模型）') + '</div>' +
+        (global.ENGV ? global.ENGV.strip(true) : '') +
         '<div class="ai-wrap' + (OUT.collapsed ? ' out-off' : '') + '" style="height:calc(100vh - 176px)">' +
         '<div class="chat"><div class="chat-head">' + U.tag('AI决策助手', 'b') +
         '<span class="ev-note">任务是主要交互入口；下方预设任务可直接点击体验六个验收场景</span></div>' +
@@ -180,6 +181,8 @@
           return;
         }
         var ac = e.target.closest('[data-act],[data-alerts],[data-preset]');
+        var eg = e.target.closest('[data-enggo]');
+        if (eg) { var a2 = eg.dataset.enggo.split('|'); U.go(a2[0], { tab: a2[1] }); return; }
         if (!ac) return;
         if (ac.dataset.preset) { submit(M.AI.presets().filter(function (x) { return x.id === ac.dataset.preset; })[0].label); return; }
         if (ac.dataset.alerts) { submit('最近有哪些材料存在供应风险？'); return; }
