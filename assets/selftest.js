@@ -583,7 +583,7 @@ console.log('== 导航分层（并入 v0.11） ==');
   ck((html.match(/nav-gico/g) || []).length === gcount && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×' + gcount + '）');
   ck(html.indexOf('<nav class="nav open" id="nav">') >= 0, '侧栏默认展开（nav open）');
   var sub = (html.match(/class="nav-item nav-sub"/g) || []).length;
-  ck(sub >= 15, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
+  ck(sub >= 14, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
   ck(!/class="nav-item nav-sub"[^>]*>(<span class="nav-ico")/.test(html), '下层菜单已去掉图标（nav-sub 内无 nav-ico）');
   ck(css.indexOf('.nav-item.nav-sub::before') >= 0 && css.indexOf('content:"•"') >= 0, '下层菜单使用无序项目符号 •');
   ck(/\.nav-gname\{[^}]*font-weight:700/.test(css), '分组标题加粗（font-weight:700）');
@@ -709,8 +709,8 @@ console.log('== 去横向指引与导航精简（v0.15） ==');
   ck(/data-view="datahub"/.test(html) && /data-view="bizobj"/.test(html) && /data-view="bizmodel"/.test(html),
     '「业务建模」分组下 3 个菜单保留（数据接入与治理 / 业务对象管理 / 业务模型管理）');
   ck(/data-view="analytics"/.test(html) && /data-view="strategylab"/.test(html) && /data-view="strategya"/.test(html) &&
-    /data-view="strategyverify"/.test(html) && (html.match(/data-view="strategy" /g) || []).length === 1,
-    '「分析与策略」下菜单保留（分析模型 / 策略共建 / 策略资产 / 策略验证与优化 / 业务参数与策略参数；v0.16 起「策略优化与审批」并入策略验证与优化）');
+    /data-view="strategyverify"/.test(html) && (html.match(/data-view="strategy" /g) || []).length === 0,
+    '「分析与策略」下菜单保留（分析模型 / 策略共建 / 策略资产 / 策略验证与优化；「策略优化与审批」与「业务参数与策略参数」均已移除）');
   ck((html.match(/data-view="profile" /g) || []).length === 3, '「业务画像」下 3 个菜单保留（SKU / 材料 / 供应商画像）');
   ck(/v0\.1[0-9]（/.test(html), 'index.html 标题与版本号已随版本递增（v0.15 段）');
   ck((R('views-modeling.js').match(/head\('业务对象管理'/g) || []).length === 1,
@@ -748,7 +748,7 @@ console.log('== 策略验证与优化闭环（v0.16） ==');
   ck(/12 个功能模块/.test(fm) && /no">12</.test(fm) && /策略升版/.test(fm), '架构图新增【12 策略升版】并把模块数更新为 12');
   ck((html.match(/data-view="strategyverify"/g) || []).length === 1 && /策略验证与优化<\/span>/.test(html), '导航「策略验证」改名为「策略验证与优化」');
   ck(!/data-tab="opt"/.test(html) && !/策略优化与审批/.test(html), '导航移除「策略优化与审批」入口（合并为一个入口）');
-  ck(!/id: 'opt', label: '策略优化与审批'/.test(strat), '策略视图页签收敛为 2 个（策略体系 / 业务参数与策略参数）');
+  ck(!/id: 'opt', label: '策略优化与审批'/.test(strat), '策略视图不再包含「策略优化与审批」页签（v0.17 进一步移除「业务参数与策略参数」）');
   ck(/assets\/strategy-evolve\.js/.test(html), 'index.html 已引入 strategy-evolve.js');
   ck(/v0\.1[0-9]（/.test(html), 'index.html 标题与版本号已随版本递增（v0.16 段）');
   console.log('  —— v0.16 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
@@ -777,5 +777,8 @@ console.log('== 数据质量检查闭环（v0.17） ==');
   ck(/属性完整性异常/.test(dq) && /疑似问题/.test(dq), '新增「属性完整性异常」类型与「明确问题 / 疑似问题」级别');
   ck(/DQ-01/.test(dq) && /DQ-14/.test(dq), '重整后问题记录 14 条（DQ-01..DQ-14，含新增示例）');
   ck(/assets\/data-quality\.js/.test(html) && /v0\.17（数据质量检查闭环/.test(html), 'index.html 引入脚本且标题与版本号为 v0.17');
+  ck(!/业务参数与策略参数<\/span>/.test(html) && !/data-view="strategy" data-tab="par"/.test(html),
+    '导航已删除「业务参数与策略参数」（本次为就地修改，版号保持 v0.17）');
+  ck(/tabs: \[\{ id: 'sys', label: '策略体系' \}\]/.test(R('views-strategy.js')), '策略视图页签收敛为「策略体系」（parPane / optPane 保留未挂载）');
   console.log('  —— v0.17 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

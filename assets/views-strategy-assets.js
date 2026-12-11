@@ -248,7 +248,8 @@
       var st = U.$('#sa-st', host); if (st) st.onchange = function () { F.status = st.value; U.paintView(); };
       var cl = U.$('#sa-clear', host); if (cl) cl.onclick = function () { F = { kw: '', domain: '', form: '', verify: '', status: '' }; U.paintView(); };
       var g1 = U.$('#sa-gosys', host); if (g1) g1.onclick = function () { U.go('strategy', { tab: 'sys' }); };
-      var g2 = U.$('#sa-goopt', host); if (g2) g2.onclick = function () { U.go('strategy', { tab: 'opt' }); };
+      /* v0.17：原「策略优化与审批」已并入「策略验证与优化」，此处跳转改指该入口的「候选方案与升版」页签 */
+      var g2 = U.$('#sa-goopt', host); if (g2) g2.onclick = function () { U.go('strategyverify', { tab: 'candid' }); };
       U.$$('[data-saopen]', host).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); openAsset(b.dataset.saopen); }; });
     }
   });

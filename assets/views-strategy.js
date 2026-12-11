@@ -179,9 +179,9 @@
 
   U.register('strategy', {
     title: '策略管理', crumb: 'AI采购与供应链策略平台 · 策略管理（体系 / 参数 / 优化与审批）',
-    /* v0.16：原「策略优化与审批」并入「策略验证与优化」（strategyverify）；本视图只保留 策略体系 / 业务参数与策略参数。
-     * 原 optPane() 逻辑保留未挂载（避免删除既有候选策略数据与展示能力），但导航与页签不再暴露「审批」概念。 */
-    tabs: [{ id: 'sys', label: '策略体系' }, { id: 'par', label: '业务参数与策略参数' }],
+    /* v0.17（就地修改，版号不变）：按用户要求移除导航项「业务参数与策略参数」。
+     * 本视图现只保留「策略体系」（sys）；parPane() / optPane() 逻辑保留未挂载，避免删除既有参数与候选策略数据。 */
+    tabs: [{ id: 'sys', label: '策略体系' }],
     render: function (params, tab) {
       tab = tab || 'sys'; hook();
       if (tab === 'sys') {
