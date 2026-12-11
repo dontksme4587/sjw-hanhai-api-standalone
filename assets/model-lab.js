@@ -468,10 +468,11 @@
       return [rid, r ? r.name + '（' + r.from + ' → ' + r.to + '）' : rid, U.statusTag('正常'), '关系定义已在业务建模中维护（' + (r ? r.graph : 0) + ' 条实例）'];
     });
     return '<div class="card' + (g.ok ? '' : ' accent') + '" style="margin-top:12px"><h3>⓪ 图谱依赖检查（模型必须以已构建的图谱为基础）</h3>' +
-      U.kpiRow([{ label: '图谱版本', value: g.graph, sub: g.graphStatus },
-        { label: '指标版本', value: g.metricVersion, sub: '就绪 ' + (g.needMetric.length - g.missingMetric.length) + ' / ' + g.needMetric.length + '（本模型所需）' },
-        { label: '数据版本', value: g.dataVersion, sub: '三引擎页面可见批次是否完整/生效' },
-        { label: '实际建模', value: g.model, sub: '关系实例来源' }]) +
+      U.statBar([{ label: '图谱版本', value: g.graph, sub: g.graphStatus, tone: g.ok ? 'ok' : 'warn' },
+        { label: '指标版本', value: g.metricVersion, sub: '就绪 ' + (g.needMetric.length - g.missingMetric.length) + ' / ' + g.needMetric.length },
+        { label: '数据版本', value: g.dataVersion, sub: '批次完整性' },
+        { label: '实际建模', value: g.model, sub: '关系实例来源' },
+        { label: '依赖检查', value: g.ok ? '通过' : '未通过', tone: g.ok ? 'ok' : 'bad', sub: g.ok ? '可执行分析' : '存在缺失项' }]) +
       U.table({ head: ['需要的指标节点', '名称 / 单位', '状态', '说明'], rows: rows, raw: true,
         note: '模型只能通过图谱获得这些指标节点；不要求每次分析重建整个图谱，但必须使用<b>已构建且有效</b>的图谱版本' }) +
       U.table({ head: ['需要的对象 / 关系定义', '内容', '状态', '说明'], rows: relRows, raw: true,
@@ -569,10 +570,10 @@
     var cur4 = labels(kind, 'current');
     var counts = labels4.map(function (x) { return [x, Object.keys(cur4).filter(function (id) { return cur4[id] === x; }).length]; });
     return statusBar(kind) +
-      U.kpiRow([{ label: '待确认对象', value: s.batch.items.length, sub: s.batch.runAt + ' 运行' },
-        { label: '人工调整', value: adjIds.length, sub: adjIds.slice(0, 4).join('/') || '暂无' },
-        { label: '未分类对象', value: s.batch.unclassified.length, sub: s.batch.unclassified.slice(0, 4).join('/') || '无' },
-        { label: '确认状态', value: s.confirmed ? '已确认' : '待人工确认', sub: s.confirmed ? s.confirmed.at + ' · ' + s.confirmed.by : '确认后才可固化' }]) +
+      U.statBar([{ label: '待确认对象', value: s.batch.items.length, sub: s.batch.runAt + ' 运行' },
+        { label: '人工调整', value: adjIds.length, sub: adjIds.slice(0, 3).join('/') || '暂无' },
+        { label: '未分类对象', value: s.batch.unclassified.length, sub: s.batch.unclassified.slice(0, 3).join('/') || '无', tone: s.batch.unclassified.length ? 'warn' : '' },
+        { label: '确认状态', value: s.confirmed ? '已确认' : '待人工确认', sub: s.confirmed ? s.confirmed.at + ' · ' + s.confirmed.by : '确认后才可固化', tone: s.confirmed ? 'ok' : '' }]) +
       '<div class="card" style="margin-top:14px"><h3>① 人工确认与调整</h3>' +
       '<p class="hint">模型建议与人工确认分别保存；调整不篡改模型原始计算结果（可在对象「依据」中同时看到）</p>' +
       '<div class="actions"><span class="btn primary sm" data-ml="confirm|' + kind + '|">确认全部（接受模型建议 + 已有调整）</span>' +
@@ -644,9 +645,24 @@
     tab = tab || 'catalog';
     var body = tab === 'catalog' ? catalogTab() : tab === 'run' ? runTab() : tab === 'result' ? resultTab()
       : tab === 'confirm' ? confirmTab() : tab === 'cross' ? crossTab() : runsTab();
-    return '<div class="sec"><h2>分析模型</h2><span class="line"></span>' + U.tag('业务建模', 'b') + U.tag('3 个固定模型 · 6 个运行单元', 'b') + U.tag('演示数据 · 未接后端', 'demo') + '</div>' +
-      tabsHtml(tab) + body +
-      '<div class="tbl-cap">状态说明：<b>模型建议（待人工确认）</b> → <b>人工确认结果</b>（可调整、可撤销）→ <b>正式生效标签</b>（固化后供业务画像 / 策略 / 备料调用）；临时参数只作用于本次运行并随结果保存快照。</div>';
+    return U.pageHead({
+      title: '分析模型',
+      tags: [U.tag('业务建模', 'b'), U.tag('3 个固定模型 · 6 个运行单元', 'b'), U.tag('演示数据 · 未接后端', 'demo')],
+      brief: '模型从构建到运行：目录 → 运行分析 → 结果分类 → 确认固化 → 交叉分析 → 运行记录。',
+      longNote: '状态说明：<b>模型建议（待人工确认）</b> → <b>人工确认结果</b>（可调整、可撤销）→ <b>正式生效标签</b>（固化后供业务画像 / 策略 / 备料调用）；临时参数只作用于本次运行并随结果保存快照。<br><br>' +
+        '<b>信息分层</b>：首屏保留当前任务、运行状态与需要人工确认的结果；数据版本 / 图谱版本 / 指标依赖 / 运行日志进入「运行依据」详情。<br><br>' +
+        '<b>硬约束</b>：模型运行必须绑定<b>已构建且有效</b>的图谱版本；试运行结果不覆盖正式分类；模型建议与人工确认分别保存，调整不篡改模型原始计算结果。'
+    }) +
+      U.chain({ kind: 'task', title: '模型任务链（当前步高亮）', nodes: [
+        { t: '模型目录', ico: '▤', cur: tab === 'catalog', to: { view: 'analytics', tab: 'catalog' } },
+        { t: '运行分析', ico: '▶', cur: tab === 'run', to: { view: 'analytics', tab: 'run' } },
+        { t: '结果与分类', ico: '▦', cur: tab === 'result', to: { view: 'analytics', tab: 'result' } },
+        { t: '确认与固化', ico: '✓', cur: tab === 'confirm', to: { view: 'analytics', tab: 'confirm' } },
+        { t: '交叉分析', ico: '⧉', cur: tab === 'cross', to: { view: 'analytics', tab: 'cross' } },
+        { t: '运行记录', ico: '⏱', cur: tab === 'runs', to: { view: 'analytics', tab: 'runs' } },
+        { t: '业务画像', s: '标签落位', ico: '▣', to: { view: 'profile', tab: 'mat' } }
+      ], note: '这是<b>任务衔接</b>（接下来可以做什么），不是对象之间的业务关系；<b>建议 / 人工确认 / 固化</b>三态不可混用。' }) +
+      tabsHtml(tab) + body;
   }
 
   /* ============================ 交互（事件委托，覆盖 #view 与抽屉） ============================ */

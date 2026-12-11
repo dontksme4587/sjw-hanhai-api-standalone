@@ -87,8 +87,9 @@
         if (f.scene) rows = rows.filter(function (r) { return r.scenario.indexOf(f.scene) >= 0; });
         if (f.mat) rows = rows.filter(function (r) { return r.mat === f.mat; });
         var sceneCnt = {}; list.forEach(function (r) { r.scenario.forEach(function (k) { sceneCnt[k] = (sceneCnt[k] || 0) + 1; }); });
-        return '<div class="sec"><h2>策略主动备料</h2><span class="line"></span>' + U.tag('由经营数据 + 供应风险 + 正式策略驱动', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
-          '<div class="tip" style="margin-bottom:12px">主动备料不是把生产计划转换成物料需求，也不是计划模块的下游延伸：它依据<b>长期需求趋势、历史消耗、有效库存、在途、采购承诺、提前期与波动、MOQ/MPQ、供应商产能与单源风险、安全库存目标</b>与<b>正式策略</b>来识别需要提前行动的材料。</div>' +
+        return U.pageHead({ title: '策略主动备料', tags: [U.tag('由经营数据 + 供应风险 + 正式策略驱动', 'b'), U.tag('演示数据', 'demo')],
+          brief: '依据需求趋势、库存与在途、提前期波动、供应商风险与正式策略，识别需要提前行动的材料。',
+          longNote: '主动备料<b>不是</b>把生产计划转换成物料需求，也<b>不是</b>计划模块的下游延伸：它依据长期需求趋势、历史消耗、有效库存、在途、采购承诺、提前期与波动、MOQ/MPQ、供应商产能与单源风险、安全库存目标与<b>正式策略</b>来识别需要提前行动的材料。<br><br><b>信息分层</b>：首屏保留场景命中与建议清单；计算依据、参数取值与证据链进入抽屉。' }) + tabsHtml(tab) +
           '<div class="grid c4" style="margin-bottom:14px">' + Object.keys(M.SCENARIOS).map(function (k) {
             var n = sceneCnt[k] || 0, active = (f.scene === k ? 'border-top-color:var(--brand)' : '');
             return '<div class="card ' + (active ? 'accent' : '') + '" data-scene="' + k + '" style="cursor:pointer;opacity:' + (n ? 1 : .55) + '"><h3 style="font-size:13px">' + k + ' · ' + U.esc(M.SCENARIOS[k]) + '</h3><p class="hint">命中 ' + n + ' 项材料' + (n ? ' · 点击筛选' : ' · 当前未命中') + '</p></div>';
@@ -112,7 +113,9 @@
       if (exe.st) { prs = prs.filter(function (p) { return p.status === exe.st; }); pos = pos.filter(function (p) { return p.status === exe.st; }); }
       if (exe.kw) { prs = prs.filter(function (p) { return (p.pr + p.item + p.matName).indexOf(exe.kw) >= 0; }); pos = pos.filter(function (p) { return (p.po + p.item + p.supplier).indexOf(exe.kw) >= 0; }); }
       var statuses = M.PRS.map(function (p) { return p.status; }).concat(M.POS.map(function (p) { return p.status; })).filter(function (v, i, a) { return a.indexOf(v) === i; });
-      return '<div class="sec"><h2>采购执行</h2><span class="line"></span>' + U.tag('建议 → 人工确认 → PR → PO → 交付 → 到货', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+      return U.pageHead({ title: '采购执行', tags: [U.tag('建议 → 人工确认 → PR → PO → 交付 → 到货', 'b'), U.tag('演示数据', 'demo')],
+        brief: '承接备料建议，跟踪 PR / PO / 交付 / 到货的执行链路。',
+        longNote: '采购建议 ≠ 采购订单：AI 只准备建议与动作，<b>PR / PO 操作必须经授权与人工确认</b>（原型为模拟）。<br><br><b>信息分层</b>：首屏保留建议数量、PR / PO 状态与交付异常；单据字段明细与关联需求进入抽屉。' }) + tabsHtml(tab) +
         '<div class="card"><h3>执行链路（承接策略主动备料形成的采购建议）</h3><div class="steps" style="margin-top:8px">' +
         ['采购建议（' + advices.length + '）', '人工确认', '采购需求（物料 + 工厂 + 交期）', 'PR（' + M.PRS.length + '）', 'PO（' + M.POS.length + '）', '供应商确认', '交付', '到货'].map(function (s, i) { return '<span class="step done">' + (i + 1) + '. ' + U.esc(s) + '</span>'; }).join('') +
         '</div><div class="tbl-cap">采购建议 ≠ 采购订单：AI 只准备建议与动作，PR/PO 操作必须经授权与人工确认（原型为模拟）。</div></div>' +

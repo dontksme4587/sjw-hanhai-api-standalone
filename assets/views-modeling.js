@@ -12,9 +12,9 @@
       return '<span class="tab ' + (t.id === tab ? 'active' : '') + '" data-tab="' + t.id + '">' + U.esc(t.label) + '</span>';
     }).join('') + '</div>';
   }
-  function head(title, sub, tags) {
-    return '<div class="sec"><h2>' + U.esc(title) + '</h2><span class="line"></span>' + (tags || []).join('') + '</div>' +
-      (sub ? '<div class="tip" style="margin-bottom:12px">' + sub + '</div>' : '');
+  /* v0.12：页面顶部 = 标题 + 一句话 + 主操作 + 「页面说明」入口；长说明收进抽屉（不在首屏铺开） */
+  function head(title, brief, tags, longNote) {
+    return U.pageHead({ title: title, brief: brief || '', tags: tags || [], longNote: longNote || '', moreId: 'ph-' + title });
   }
   function drawerKV(title, rows, note, tag) {
     U.drawer({ title: U.esc(title), tag: tag || U.tag('业务建模 · 演示数据', 'b'), body: U.table({ head: ['项', '内容'], rows: rows, note: note || '' }) });
@@ -79,14 +79,35 @@
       tab = tab || 'sources';
       var body = tab === 'sources' ? dhSources() : tab === 'sap' ? dhSap() : tab === 'objects' ? dhObjects()
         : tab === 'mapping' ? dhMapping() : dhQuality();
-      var kpis = U.kpiRow([
-        { label: '数据源', value: Z.datasources.length, sub: '正常 ' + Z.datasources.filter(function (d) { return d.status === '正常'; }).length + ' · 预警/异常 ' + Z.datasources.filter(function (d) { return d.status !== '正常'; }).length },
-        { label: '数据对象', value: Z.objects.length, sub: '含外部输入的 FCST（不建计划功能）' },
-        { label: '字段映射', value: Z.mappings.length, sub: '部分异常 3 · 未启用 1' },
-        { label: '数据引擎 JOB', value: ENG.dataJobs().length, sub: '已迁至数据引擎 · 失败 ' + ENG.dataJobs().filter(function (j) { return j.status === '失败'; }).length }]);
-      return head('数据接入与治理', '职责：数据接入前的基础配置、数据源管理与<b>数据质量治理闭环</b>（问题发现 → 治理事项 → 人工处理 → 结果复核）；<b>原型为模拟连接</b>。', [U.tag('业务建模', 'b'), DEMO]) +
-        DE_PTR + tabs(tab, DH_TABS) + kpis + '<div style="margin-top:14px">' + body + '</div>' +
-        '<div class="tbl-cap">口径：数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。</div>';
+      var dsAbn = Z.datasources.filter(function (d) { return d.status !== '正常'; }).length;
+      var jobFail = ENG.dataJobs().filter(function (j) { return j.status === '失败'; }).length;
+      var qOpen = Z.quality.filter(function (x) { return x.status === '待处理'; }).length;
+      var stats = U.statBar([
+        { label: '数据源', value: Z.datasources.length, sub: '异常 ' + dsAbn, tone: dsAbn ? 'warn' : '' },
+        { label: '数据对象', value: Z.objects.length, sub: '含外部输入 FCST' },
+        { label: '字段映射', value: Z.mappings.length, sub: '异常 3 · 未启用 1' },
+        { label: '数据引擎 JOB', value: ENG.dataJobs().length, sub: '失败 ' + jobFail, tone: jobFail ? 'bad' : '' },
+        { label: '待处理质量问题', value: qOpen, tone: qOpen ? 'warn' : 'ok' }]);
+      return head('数据接入与治理', '数据是否可用、有哪些异常、需要处理什么——异常可就地查看受影响对象。', [U.tag('业务建模', 'b'), DEMO],
+        '职责：数据接入前的基础配置、数据源管理与<b>数据质量治理闭环</b>（问题发现 → 治理事项 → 人工处理 → 结果复核）；<b>原型为模拟连接</b>，不触发真实作业。<br><br>' +
+        '<b>信息分层</b>：首屏只保留接入健康、异常与待处理事项；数据源技术配置（连接标识 / 认证 / 限流 / 增量水位）、字段映射明细、质量规则按需展开或进入详情。<br><br>' +
+        '<b>任务分工</b>：本模块只做接入前配置与质量治理；<b>数据同步任务已独立到「三引擎 → 数据引擎」</b>（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。<br><br>' +
+        '<b>口径</b>：数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。') +
+        U.chain({ kind: 'rel', title: '数据实际流经的环节（真实依赖，不是强制流程）', nodes: [
+          { t: '数据源', s: Z.datasources.length + ' 个', ico: '⛁', to: { view: 'datahub', tab: 'sources' } },
+          { t: '数据对象', s: Z.objects.length + ' 个', ico: '▤' },
+          { t: '字段映射', s: Z.mappings.length + ' 条', ico: '⇄', to: { view: 'datahub', tab: 'mapping' } },
+          { t: '数据质量', s: qOpen + ' 项待处理', ico: '⚠', tone: qOpen ? 'warn' : '', to: { view: 'datahub', tab: 'quality' } },
+          { t: '业务对象', s: '可用性', ico: '◇', to: { view: 'bizobj', tab: 'types' } },
+          { t: '数据引擎', s: '取数与版本', ico: '▲', to: { view: 'dataengine', tab: 'jobs' } }
+        ], note: '仅表达这些内容之间已存在的依赖；<b>未把可选操作画成必经步骤</b>。' }) +
+        tabs(tab, DH_TABS) + stats + '<div style="margin-top:14px">' + body + '</div>' +
+        U.noteList([
+          '数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。',
+          '数据同步任务已独立到「三引擎 → 数据引擎」（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。',
+          '字段映射共 ' + Z.mappings.length + ' 条：有效 11 / 部分异常 3 / 未启用 1；异常项需业务确认后才能用于建模。',
+          '质量问题共 ' + Z.quality.length + ' 项，其中待处理 ' + qOpen + ' 项；与「数据质量治理」页签计数一致。'
+        ], { id: 'nt-datahub', brief: '口径与说明：数量派生 / 任务分工 / 映射与质量计数' });
     },
     after: function (host, p, tab) {
       tab = tab || 'sources';
@@ -129,12 +150,14 @@
   function boHub() {
     var T = ot(); if (!T) return '<div class="tip">模板库未加载（assets/object-templates.js）。</div>';
     var st = T.stat(), sub = BO_F.sub || 'std';
-    var kpis = U.kpiRow([
-      { label: '平台标准模板', value: st.tplTotal, sub: '核心实体 ' + st.tplByType['核心业务实体'] + ' · 结构关系 ' + st.tplByType['业务结构与关系'] + ' · 事务 ' + st.tplByType['业务事务'] + ' · 计划 ' + st.tplByType['业务计划'] },
-      { label: '企业已启用对象', value: st.enabled, sub: '尚未启用 ' + st.notEnabled + ' 个模板' },
-      { label: '企业自定义分组', value: st.groups, sub: '未分组对象 ' + st.ungrouped + ' 个' },
-      { label: '待升级模板', value: st.newVersion, sub: st.newVersion ? '存在平台新版本（不自动覆盖）' : '均为最新版本' }]);
-    return head('业务对象管理', '选择企业需要管理的业务对象，建立统一业务语义。<b>平台模板 ≠ 企业对象</b>（启用模板后仍需数据映射与实际建模）；<b>对象分组 ≠ 业务分类</b>。', [U.tag('业务建模', 'b'), DEMO]) +
+    var kpis = U.statBar([
+      { label: '平台标准模板', value: st.tplTotal, sub: '实体 ' + st.tplByType['核心业务实体'] + ' / 结构 ' + st.tplByType['业务结构与关系'] + ' / 事务 ' + st.tplByType['业务事务'] + ' / 计划 ' + st.tplByType['业务计划'] },
+      { label: '企业已启用对象', value: st.enabled, sub: '未启用 ' + st.notEnabled + ' 个模板' },
+      { label: '企业自定义分组', value: st.groups, sub: '未分组 ' + st.ungrouped + ' 个' },
+      { label: '待升级模板', value: st.newVersion, tone: st.newVersion ? 'warn' : 'ok', sub: st.newVersion ? '不自动覆盖' : '均最新' }]);
+    return head('业务对象管理', '选择企业要管理的业务对象并组织分组；模板启用后仍需数据映射与实际建模。', [U.tag('业务建模', 'b'), DEMO],
+      '选择企业需要管理的业务对象，建立统一业务语义。<br><b>平台模板 ≠ 企业对象</b>：启用模板只生成「未映射」的企业对象，实例要由数据映射与实际建模形成。<br>' +
+      '<b>对象分组 ≠ 业务分类</b>：分组只影响目录组织方式；材料分类 / 供应商分类（实例分类）与分析模型标签（ABC / XYZ / 卡拉杰克）不在本页维护。') +
       '<div class="actions" style="margin-bottom:10px">' + subTab(sub) + '<span style="flex:1"></span>' +
       '<span class="btn ghost sm" data-bohub="reset">恢复初始演示态</span>' +
       '<span class="ev-note">操作会写入浏览器本地存储（localStorage），刷新后保留；可随时恢复。</span></div>' +
@@ -307,7 +330,7 @@
     if (!o) return bar + '<div class="tip">该对象尚未启用为企业业务对象，请先在「对象类型管理 → 标准对象库」中启用对应模板。</div>';
     var std = T.stdAttrs(t.code), all = T.allStdAttrs(t.code), ext = T.customAttrs(t.code);
     var pending = all.length - std.length;
-    var kpis = U.kpiRow([
+    var kpis = U.statBar([
       { label: '平台标准属性', value: std.length, sub: '只读（企业不可修改）' + (pending ? '；另有 ' + pending + ' 项待确认' : '') },
       { label: '企业扩展属性', value: ext.length, sub: '可新增 / 编辑 / 停用' },
       { label: '属性合计', value: std.length + ext.length },
@@ -371,10 +394,10 @@
     var cur = ENG.bmState(), runs = ENG.bmRuns();
     var curRun = runs.filter(function (r) { return r.current; })[0] || {};
     var fail = runs.filter(function (r) { return r.status === '失败'; });
-    return U.kpiRow([{ label: '当前有效模型', value: cur.current, sub: '基于数据版本 ' + (curRun.dataVer || '—') + '（数据截止 ' + (curRun.deadline || '—') + '）' },
+    return U.statBar([{ label: '当前有效模型', value: cur.current, sub: '基于数据版本 ' + (curRun.dataVer || '—') + '（数据截止 ' + (curRun.deadline || '—') + '）' },
       { label: '触发方式', value: cur.schedule, sub: '支持后台定时执行与手动触发' },
       { label: '建模历史', value: runs.length + ' 次', sub: '成功 ' + runs.filter(function (r) { return r.status === '成功'; }).length + ' · 失败 ' + fail.length },
-      { label: '最近一次失败', value: fail.length ? fail[0].at : '无', sub: fail.length ? '未覆盖上一次有效模型' : '—' }]) +
+      { label: '最近一次失败', value: fail.length ? fail[0].at : '无', tone: fail.length ? 'warn' : 'ok', sub: fail.length ? '未覆盖上一次有效模型' : '—' }]) +
       '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-bmbuild="1">手动执行建模</span>' +
       '<span class="ev-note">实际建模：按已定义对象与关系执行建模，形成实际业务对象数据与关系实例，并记录建模时间 / 对象范围 / 数据来源 / 数据版本 / 数据截止时间</span></div>' +
       U.table({ head: ['建模时间', '触发方式', '对象范围', '关系实例', '数据来源', '数据版本', '数据截止', '状态', '操作'],
@@ -581,9 +604,25 @@
       tab = tab || 'types';
       var body = tab === 'types' ? boHub() : tab === 'props' ? boProps() : tab === 'sources' ? boSources()
         : tab === 'rel' ? boRel() : tab === 'validate' ? boValidate() : boBuild();
-      return head('业务对象建模', '职责：定义平台如何认识企业中的业务对象——对象类型 / 属性 / 数据来源 / <b>对象关系定义</b> / 建模验证 / <b>实际建模</b>。', [U.tag('业务建模', 'b'), DEMO]) +
+      return head('业务对象建模', '定义平台如何认识企业的业务对象；本页是「对象定义 → 数据映射 → 实际建模」的起点。', [U.tag('业务建模', 'b'), DEMO],
+        '职责：定义平台如何认识企业中的业务对象——对象类型 / 属性 / 数据来源 / <b>对象关系定义</b> / 建模验证 / <b>实际建模</b>。<br><br>' +
+        '<b>平台模板 ≠ 企业对象</b>：启用模板只生成「未映射」的企业对象，仍需数据映射与实际建模才会形成实例。<br>' +
+        '<b>对象分组 ≠ 业务分类</b>：材料分类 / 供应商分类与 ABC / XYZ / 卡拉杰克标签不在本页维护。<br>' +
+        '<b>关系不全做成普通对象</b>：BOM / 供货 / 替代保留关系语义；材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。') +
+        U.chain({ kind: 'task', title: '对象建模任务链（当前步高亮，可点击进入）', nodes: [
+          { t: '对象定义', s: '模板启用与分组', ico: '◇', cur: tab === 'types', to: { view: 'bizobj', tab: 'types' } },
+          { t: '对象属性', s: '标准 + 企业扩展', ico: '≣', cur: tab === 'props', to: { view: 'bizobj', tab: 'props' } },
+          { t: '数据来源', s: '字段来源关联', ico: '⛁', cur: tab === 'sources', to: { view: 'bizobj', tab: 'sources' } },
+          { t: '对象关系', s: '定义与实例', ico: '⇄', cur: tab === 'rel', to: { view: 'bizobj', tab: 'rel' } },
+          { t: '建模验证', s: '校验清单', ico: '✓', cur: tab === 'validate', to: { view: 'bizobj', tab: 'validate' } },
+          { t: '实际建模', s: '形成实例', ico: '⚙', cur: tab === 'build', to: { view: 'bizobj', tab: 'build' } }
+        ], note: '这是<b>任务衔接</b>（接下来可以做什么），不是对象之间的业务关系；<b>验证通过 ≠ 已完成实际建模</b>。' }) +
         tabs(tab, BO_TABS) + body +
-        '<div class="tbl-cap">衔接：对象与关系定义完成后 → ① 实际建模形成对象实例与<b>关系实例</b>；② 知识图谱引擎把对象、关系、指标组织成图谱；③ 分析模型必须<b>通过图谱</b>获取对象、指标与关系后再分析（见「分析与策略 → 分析模型」）。材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。</div>';
+        U.noteList([
+          '衔接：对象与关系定义完成后 → ① 实际建模形成对象实例与<b>关系实例</b>；② 知识图谱引擎把对象、关系、指标组织成图谱；③ 分析模型必须<b>通过图谱</b>获取对象、指标与关系后再分析（见「分析与策略 → 分析模型」）。',
+          '材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。',
+          '建模验证通过不等于已完成实际建模；两者状态必须分开显示。'
+        ], { id: 'nt-bizobj', brief: '口径与说明：建模衔接、对象类型口径、验证与建模的区别' });
     },
     after: function (host, p, tab) {
       tab = tab || 'types';
@@ -718,9 +757,23 @@
     render: function (p, tab) {
       tab = tab || 'catalog';
       var body = tab === 'catalog' ? anCatalog() : tab === 'config' ? anConfig() : tab === 'test' ? anTest() : tab === 'publish' ? anPublish() : anRun();
-      return head('分析模型', '职责：定义、配置、<b>测试</b>、发布与运行分析模型；必须体现模型从构建到运行的完整过程（不是只展示分类结果）。', [U.tag('业务建模', 'b'), DEMO]) +
+      return head('分析模型', '模型从构建到运行：配置 → 试运行 → 发布 → 运行 → 结果进入业务画像。', [U.tag('业务建模', 'b'), DEMO],
+        '职责：定义、配置、<b>测试</b>、发布与运行分析模型；必须体现模型从构建到运行的完整过程（不是只展示分类结果）。<br><br>' +
+        '<b>与其他模块的分工</b>：业务建模负责定义（数据 / 对象 / 关系 / 模型）；业务画像展示对象属性、指标、分类与风险；策略管理据此制定与审批策略；备料与执行落实采购动作；经营看板展示经营与执行表现。<br><br>' +
+        '<b>结果可信度</b>：试运行结果不覆盖正式分类；发布与运行都保留模型版本、数据范围与运行记录。') +
+        U.chain({ kind: 'task', title: '模型任务链（当前步高亮）', nodes: [
+          { t: '模型目录', ico: '▤', cur: tab === 'catalog', to: { view: 'analytics', tab: 'catalog' } },
+          { t: '模型配置', ico: '⚙', cur: tab === 'config', to: { view: 'analytics', tab: 'config' } },
+          { t: '测试与验证', ico: '✓', cur: tab === 'test', to: { view: 'analytics', tab: 'test' } },
+          { t: '发布与版本', ico: '⤴', cur: tab === 'publish', to: { view: 'analytics', tab: 'publish' } },
+          { t: '模型运行', ico: '▶', cur: tab === 'run', to: { view: 'analytics', tab: 'run' } },
+          { t: '业务画像', s: '结果落位', ico: '▦', to: { view: 'profile', tab: 'mat' } }
+        ], note: '任务衔接：每一步完成后可继续下一步；<b>试运行结果不覆盖已发布分类</b>。' }) +
         tabs(tab, AN_TABS) + body +
-        '<div class="tbl-cap">与其他模块的分工：业务建模负责定义（数据 / 对象 / 关系 / 模型）；业务画像展示对象属性、指标、分类与风险；策略管理据此制定与审批策略；备料与执行落实采购动作；经营看板展示经营与执行表现。</div>';
+        U.noteList([
+          '与其他模块的分工：业务建模负责定义（数据 / 对象 / 关系 / 模型）；业务画像展示对象属性、指标、分类与风险；策略管理据此制定与审批策略；备料与执行落实采购动作；经营看板展示经营与执行表现。',
+          '已发布模型作为正式运行依据；模型调整不覆盖历史分类结果，历史结果保留对应模型版本与运行时间。'
+        ], { id: 'nt-analytics', brief: '口径与说明：模块分工、模型版本与历史结果' });
     },
     after: function (host, p, tab) {
       tab = tab || 'catalog';

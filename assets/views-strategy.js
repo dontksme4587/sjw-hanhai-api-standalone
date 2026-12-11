@@ -186,7 +186,9 @@
         var f = FIL.sys, rows = M.STRATEGIES.slice();
         if (f.type) rows = rows.filter(function (s) { return s.type === f.type; });
         if (f.kw) rows = rows.filter(function (s) { return (s.id + s.name + s.scope).indexOf(f.kw) >= 0; });
-        return '<div class="sec"><h2>策略体系</h2><span class="line"></span>' + U.tag('七类策略 · 正式策略', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+        return U.pageHead({ title: '策略体系', tags: [U.tag('七类策略 · 正式策略', 'b'), U.tag('演示数据', 'demo')],
+          brief: '七类正式策略全景：按类型筛选，查看详情与依据链。',
+          longNote: '策略体系展示正式生效的策略；每条策略的适用范围、参数、依据链与版本在其详情中。<br><br><b>信息分层</b>：列表只保留判断所需字段（编号 / 名称 / 类型 / 范围 / 状态），全部参数与证据进入详情。' }) + tabsHtml(tab) +
           '<div class="grid c4" style="margin-bottom:14px">' + TYPES.map(function (t) {
             var n = M.STRATEGIES.filter(function (s) { return s.type === t; }).length;
             return '<div class="card accent" data-type="' + U.esc(t) + '" style="cursor:pointer"><h3>' + U.esc(t) + '</h3><p class="hint">' + n + ' 条正式策略 · 点击筛选</p></div>';
@@ -208,8 +210,10 @@
         var natS = SLAB.paramNatureStats();
         var withSug = M.PARAMS.filter(function (p) { return !!SLAB.paramSuggest(p); }).length;
         var ps = SLAB.paramStats();
-        return '<div class="sec"><h2>业务参数与策略参数</h2><span class="line"></span>' + U.tag('按对象/范围生效 · 不同对象参数可不同', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
-          U.kpiRow([{ label: '参数总数', value: natS.total, sub: '业务 ' + natS.biz + ' · 策略 ' + natS.strat + ' · 待确认归属 ' + natS.unsure },
+        return U.pageHead({ title: '业务参数与策略参数', tags: [U.tag('按对象/范围生效 · 不同对象参数可不同', 'b'), U.tag('演示数据', 'demo')],
+          brief: '参数规模、待确认建议与生效状态；业务参数不接受 AI 覆盖。',
+          longNote: '参数按对象 / 范围生效，不同对象参数可不同。<br><br><b>硬约束</b>：业务参数<b>不接受 AI 覆盖</b>，只能发起变更申请（必填依据来源）→ 人工审批；策略参数可在人工确认后生效；来源策略停用后其建议自动失效。<br><br><b>信息分层</b>：首屏保留参数规模与待确认项；口径与阈值、审批记录进入抽屉。' }) + tabsHtml(tab) +
+          U.statBar([{ label: '参数总数', value: natS.total, sub: '业务 ' + natS.biz + ' · 策略 ' + natS.strat + ' · 待确认归属 ' + natS.unsure },
             { label: '待确认建议', value: ps.pending, sub: '策略资产带来的建议值（确认后才生效）' },
             { label: '已生效', value: ps.active, sub: '策略参数已人工确认' },
             { label: '待审批 / 已失效', value: ps.awaiting + ' / ' + ps.expired, sub: '业务参数变更申请 / 来源策略停用导致失效' }]) +
@@ -235,7 +239,9 @@
       /* 策略优化与审批 */
       var flow = ['数据获取', '数据建模与画像', '经营状态监测', '策略触发条件检测', '问题诊断', '候选策略生成', '模拟测算与效果评估', '人工审批', '正式策略发布', '效果验证'];
       var cands = M.CANDIDATES;
-      return '<div class="sec"><h2>策略优化与审批</h2><span class="line"></span>' + U.tag('候选策略未经审批不得生效', 'warn') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+      return U.pageHead({ title: '策略优化与审批', tags: [U.tag('候选策略未经审批不得生效', 'warn'), U.tag('演示数据', 'demo')],
+        brief: '闭环流程与候选策略审批：候选策略未经人工审批不得生效。',
+        longNote: '闭环流程（后台持续运行，不依赖用户提问）：数据获取 → 数据建模与画像 → 经营状态监测 → 策略触发条件检测 → 问题诊断 → 候选策略生成 → 模拟测算与效果评估 → 人工审批 → 正式策略发布 → 效果验证。<br><br><b>触发方式</b>：定期监测 / 业务事件 / 阈值 / 供应链风险 / 需求变化 / 执行偏差。<br><br><b>信息分层</b>：首屏保留流程状态与候选策略清单；测算过程、评估依据与审批记录进入详情。' }) + tabsHtml(tab) +
         '<div class="card"><h3>闭环流程（后台持续运行，不依赖用户提问）</h3><div class="steps" style="margin-top:8px">' +
         flow.map(function (f, i) { return '<span class="step ' + (i <= 7 ? 'done' : '') + '">' + (i + 1) + '. ' + U.esc(f) + '</span>'; }).join('') + '</div>' +
         '<div class="tbl-cap">触发方式：定期监测 / 业务事件触发 / 阈值触发 / 供应风险触发 / 需求变化触发 / 执行偏差触发</div></div>' +

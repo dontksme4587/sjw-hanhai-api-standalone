@@ -492,7 +492,17 @@
     render: function (params, tab) {
       tab = tab || 'sku';
       if (tab === 'sku') {
-        return '<div class="sec"><h2>SKU 画像</h2><span class="line"></span>' + U.tag('产品与生产能力画像', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+        return U.pageHead({ title: 'SKU 画像', tags: [U.tag('产品与生产能力画像', 'b'), U.tag('演示数据', 'demo')],
+          brief: 'SKU 的分类标签、核心指标与关键风险；点击行查看完整画像与依据。',
+          longNote: '画像包含 A 基础属性 / B 需求结构与关联关系 / C 产品与生产能力模型 / D 需求与计划稳定性 / E 委外全生命周期 / F 替代料 / G 库龄与库存成本 / H 供应链风险；抽屉首屏提供「价值分类与采购组合定位」（两阶段模型）。<br><br><b>口径</b>：雷达图评分可追溯原始值与评分规则；不得把缺失数据当作零分，不得编造综合评分；指标单位与统计周期随详情保留。' }) +
+          U.chain({ kind: 'rel', title: 'SKU 的业务关联（仅真实关系）', nodes: [
+            { t: 'SKU', s: '当前视角', ico: '▦', cur: true },
+            { t: 'BOM', s: '组成材料', ico: '⛬', to: { view: 'bizobj', tab: 'types' } },
+            { t: '材料', s: '关键料 / 替代料', ico: '▤', to: { view: 'profile', tab: 'mat' } },
+            { t: '代工厂 / 供应商', s: '委外生产', ico: '◧', to: { view: 'profile', tab: 'sup' } },
+            { t: '分析模型标签', s: 'ABC+XYZ / 卡拉杰克', ico: '◆', to: { view: 'analytics', tab: 'result' } },
+            { t: '适用策略', s: '共建策略', ico: '◎', to: { view: 'strategya', tab: 'assets' } }
+          ], note: '关系指向：说明「它们有什么联系」，不代表必须执行下一步。' }) + tabsHtml(tab) +
           '<div class="filters"><input id="f-kw" placeholder="搜索 SKU / 名称 / 系列" value="' + U.esc(FIL.sku.kw) + '">' +
           '<select id="f-line"><option value="">全部产品线</option>' + ['游戏本', '外设', '迷你主机', '配件'].map(function (x) { return '<option ' + (FIL.sku.line === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
           '<select id="f-kraljic"><option value="">全部 Kraljic</option>' + ['战略', '杠杆', '瓶颈', '常规'].map(function (x) { return '<option ' + (FIL.sku.kraljic === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
@@ -501,7 +511,17 @@
           renderSku() + '<div class="tbl-cap">画像包含 A 基础属性 / B 需求结构与关联关系 / C 产品与生产能力模型 / D 需求与计划稳定性 / E 委外全生命周期 / F 替代料 / G 库龄与库存成本 / H 供应链风险，并在抽屉首屏提供「价值分类与采购组合定位」（两阶段模型）—— 点击行查看完整画像。</div>';
       }
       if (tab === 'mat') {
-        return '<div class="sec"><h2>材料画像</h2><span class="line"></span>' + U.tag('材料供应与库存画像', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+        return U.pageHead({ title: '材料画像', tags: [U.tag('材料供应与库存画像', 'b'), U.tag('演示数据', 'demo')],
+          brief: '材料的分类标签、供应与库存关键指标、风险与替代可用性。',
+          longNote: '画像包含 A 基础属性 / B 需求结构与关联关系 / C 采购特征与约束 / D 采购提前期五阶段 / E 库龄与库存成本 / F 替代料 / G 供应链风险；抽屉首屏提供「价值分类与采购组合定位」（ABC+XYZ → 卡拉杰克）。<br><br><b>口径</b>：不得把缺失数据当作零分，不得编造综合评分；指标单位与统计周期随详情保留。' }) +
+          U.chain({ kind: 'rel', title: '材料的业务关联（仅真实关系）', nodes: [
+            { t: '材料', s: '当前视角', ico: '▤', cur: true },
+            { t: '供应商供货关系', s: '多源 / 单源', ico: '⇄', to: { view: 'profile', tab: 'sup' } },
+            { t: 'BOM', s: '被哪些 SKU 使用', ico: '⛬', to: { view: 'bizobj', tab: 'types' } },
+            { t: '库存地点', s: '库存归属与状态', ico: '▥' },
+            { t: '分析模型标签', s: 'ABC / XYZ / 卡拉杰克', ico: '◆', to: { view: 'analytics', tab: 'result' } },
+            { t: '适用策略', s: '共建策略（按物料生效）', ico: '◎', to: { view: 'strategya', tab: 'assets' } }
+          ], note: '关系指向：这些关联已存在于业务数据中；<b>未把建议或可选操作画成必经步骤</b>。' }) + tabsHtml(tab) +
           '<div class="filters"><input id="f-kw" placeholder="搜索料号 / 名称 / 类别" value="' + U.esc(FIL.mat.kw) + '">' +
           '<select id="f-cat"><option value="">全部类别</option>' + M.MATERIALS.map(function (m) { return m.cat; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).map(function (x) { return '<option ' + (FIL.mat.cat === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
           '<select id="f-kraljic"><option value="">全部 Kraljic</option>' + ['战略', '杠杆', '瓶颈', '常规'].map(function (x) { return '<option ' + (FIL.mat.kraljic === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
@@ -510,7 +530,16 @@
           clearBtn(FIL.mat) + '</div>' + global.MVIEW.distCard('mat', FIL.mat) +
           renderMat() + '<div class="tbl-cap">画像包含 A 基础属性 / B 需求结构与关联关系 / C 采购特征与约束 / D 采购提前期五阶段 / E 库龄与库存成本 / F 替代料 / G 供应链风险，并在抽屉首屏提供「价值分类与采购组合定位」（ABC+XYZ → 卡拉杰克）。</div>';
       }
-      return '<div class="sec"><h2>供应商画像</h2><span class="line"></span>' + U.tag('供应履约与经营画像', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml('sup') +
+      return U.pageHead({ title: '供应商画像', tags: [U.tag('供应履约与经营画像', 'b'), U.tag('演示数据', 'demo')],
+        brief: '供应商的供应范围、履约表现、产能与风险等级。',
+        longNote: '画像包含 A 基础与供应范围 / B 产品与生产能力 / C 委外全生命周期表现（仅 OEM）/ D 替代料 / E 计划稳定性响应 / F 提前期与交付 / G 供应链风险 / H 综合经营表现；抽屉首屏提供「价值分类与采购组合定位」（供应商仅 ABC → 卡拉杰克）。<br><br><b>数据来源</b>：交付及时率来自收货记录计算；产能为供应商报备值，<b>部分缺失时不按 100 处理</b>。' }) +
+        U.chain({ kind: 'rel', title: '供应商的业务关联（仅真实关系）', nodes: [
+          { t: '供应商', s: '当前视角', ico: '◧', cur: true },
+          { t: '供货材料', s: '一料多供应商', ico: '▤', to: { view: 'profile', tab: 'mat' } },
+          { t: '采购订单', s: '履约与交付', ico: '▩', to: { view: 'execution', tab: 'exe' } },
+          { t: '委外订单', s: 'OEM 生产执行', ico: '◨', to: { view: 'execution', tab: 'prep' } },
+          { t: '分析模型标签', s: 'ABC / 卡拉杰克', ico: '◆', to: { view: 'analytics', tab: 'result' } }
+        ], note: '关系指向：仅 OEM 代工厂才有委外订单关联；材料供应商无此关联。' }) + tabsHtml('sup') +
         '<div class="filters"><input id="f-kw" placeholder="搜索供应商 / 名称 / 类型" value="' + U.esc(FIL.sup.kw) + '">' +
         '<select id="f-type"><option value="">全部类型</option><option value="OEM" ' + (FIL.sup.type === 'OEM' ? 'selected' : '') + '>仅 OEM 代工厂</option><option value="MAT" ' + (FIL.sup.type === 'MAT' ? 'selected' : '') + '>仅材料供应商</option></select>' +
         '<select id="f-risk"><option value="">全部风险等级</option>' + ['低', '中', '高'].map(function (x) { return '<option ' + (FIL.sup.risk === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +

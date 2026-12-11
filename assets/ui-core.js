@@ -443,5 +443,116 @@
   };
   U.state = { view: 'ai', tab: {}, params: {}, session: null };
 
+  /* ==========================================================================
+   * v0.12 新增：信息分层通用组件（信息不丢失，只改展示优先级）
+   *   statBar  轻量统计行（替代大 KPI 卡；只有异常才着色）
+   *   chain    横向指向（kind='rel' 业务关系 / kind='task' 任务衔接，语义严格区分）
+   *   block    二级区块（可选折叠；L4 技术性信息默认收起）
+   *   pageHead 页面顶部（标题 + 一句话 + 主操作 + 「页面说明」入口）
+   *   noteList 多条口径收敛为一条 + 「查看全部口径」
+   * ========================================================================*/
+  U._notes = {};
+  var BLK_SEQ = 0;
+
+  U.statBar = function (list) {
+    return '<div class="stat-bar">' + (list || []).map(function (it) {
+      return '<div class="sb' + (it.tone ? ' sb-' + it.tone : '') + '">' +
+        '<span class="sb-v">' + (it.raw ? it.value : U.esc(it.value)) + '</span>' +
+        '<span class="sb-l">' + U.esc(it.label) + '</span>' +
+        (it.sub ? '<span class="sb-s">' + U.esc(it.sub) + '</span>' : '') + '</div>';
+    }).join('') + '</div>';
+  };
+
+  U.chain = function (spec) {
+    spec = spec || {};
+    var kind = spec.kind === 'task' ? 'task' : 'rel';
+    var nodes = spec.nodes || [];
+    var head = '<div class="chain-head"><span class="chain-kind chain-kind-' + kind + '">' +
+      (kind === 'task' ? '任务衔接' : '业务关系') + '</span>' +
+      (spec.title ? '<span class="chain-title">' + U.esc(spec.title) + '</span>' : '') + '</div>';
+    var body = nodes.map(function (n, i) {
+      if (!n) return '';
+      var cls = 'cn' + (n.tone ? ' cn-' + n.tone : '') + (n.cur ? ' cn-cur' : '');
+      var to = n.to ? ' data-chain-to=\'' + U.esc(JSON.stringify(n.to)) + '\'' : '';
+      var node = '<span class="' + cls + '"' + to + (n.tip ? ' title="' + U.esc(n.tip) + '"' : '') + '>' +
+        (kind === 'task' ? '<i class="cn-no">' + (i + 1) + '</i>' : '') +
+        (n.ico ? '<i class="cn-ico">' + U.esc(n.ico) + '</i>' : '') +
+        '<b class="cn-t">' + U.esc(n.t) + '</b>' +
+        (n.s ? '<em class="cn-s">' + U.esc(n.s) + '</em>' : '') + '</span>';
+      var link = i < nodes.length - 1 ? '<span class="chain-link">' + (kind === 'task' ? '›' : '→') + '</span>' : '';
+      return node + link;
+    }).join('');
+    return '<div class="chain chain-' + kind + '">' + head + '<div class="chain-body">' + body + '</div>' +
+      (spec.note ? '<div class="tbl-cap">' + spec.note + '</div>' : '') + '</div>';
+  };
+
+  U.block = function (spec) {
+    spec = spec || {};
+    var id = spec.id || ('bk' + (++BLK_SEQ));
+    var collapsed = !!spec.collapse && !spec.open;
+    return '<div class="block' + (collapsed ? ' collapsed' : '') + '" data-block="' + id + '">' +
+      '<div class="block-head">' +
+      (spec.collapse ? '<span class="block-caret" data-block-toggle="' + id + '" title="展开 / 收起">▾</span>' : '') +
+      '<b class="block-t">' + U.esc(spec.title) + '</b>' +
+      (spec.note ? '<span class="block-note">' + U.esc(spec.note) + '</span>' : '') +
+      '<span class="spacer"></span>' + (spec.right || '') + '</div>' +
+      '<div class="block-body">' + spec.body + '</div></div>';
+  };
+
+  U.pageHead = function (spec) {
+    spec = spec || {};
+    var id = spec.moreId || ('ph-' + String(spec.title || '').replace(/[^\w\u4e00-\u9fa5]/g, ''));
+    if (spec.longNote) U._notes[id] = spec.longNote;
+    var h = '<div class="sec"><h2>' + U.esc(spec.title) + '</h2><span class="line"></span>' + ((spec.tags || []).join(''));
+    h += '<span class="spacer"></span>' + (spec.actions || '') + '</div>';
+    if (spec.brief || spec.longNote) {
+      h += '<div class="ph-row"><span class="ph-brief">' + (spec.brief || '') + '</span>';
+      if (spec.longNote) h += '<span class="btn sm ghost" data-page-note="' + U.esc(id) + '">页面说明</span>';
+      h += '</div>';
+    }
+    return h;
+  };
+
+  U.noteList = function (arr, opts) {
+    opts = opts || {};
+    var id = opts.id || ('nt' + (++BLK_SEQ));
+    U._notes[id] = (arr || []).map(function (t) { return '<div class="tip" style="margin:6px 0">' + t + '</div>'; }).join('');
+    return '<div class="note-line"><span>' + U.esc(opts.brief || ('口径与说明 ' + (arr || []).length + ' 项')) + '</span>' +
+      '<span class="btn sm ghost" data-note-more="' + id + '">查看全部口径</span></div>';
+  };
+
+  /* 通用事件委托：页面说明 / 口径 / 区块折叠 / 横向指向跳转（view 与 drawer 内均可用） */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-page-note],[data-block-toggle],[data-note-more],[data-chain-to]') : null;
+    if (!el) return;
+    var vEl = U.$('#view'), dEl = U.$('#drawerBody'), mEl = U.$('#modalBody');
+    if (!((vEl && vEl.contains(el)) || (dEl && dEl.contains(el)) || (mEl && mEl.contains(el)))) return;
+    if (el.dataset.pageNote) {
+      U.modal({ title: '页面说明', width: 'min(700px, 92vw)', body: '<div class="tip" style="line-height:1.8">' + (U._notes[el.dataset.pageNote] || '（暂无说明）') + '</div>' });
+      return;
+    }
+    if (el.dataset.noteMore) {
+      U.modal({ title: '口径与说明', width: 'min(700px, 92vw)', body: (U._notes[el.dataset.noteMore] || '（暂无说明）') });
+      return;
+    }
+    if (el.dataset.blockToggle) {
+      var b = U.$('[data-block="' + el.dataset.blockToggle + '"]');
+      if (b) b.classList.toggle('collapsed');
+      return;
+    }
+    if (el.dataset.chainTo) {
+      var spec = null;
+      try { spec = JSON.parse(el.dataset.chainTo); } catch (x) { spec = null; }
+      if (!spec) { U.toast('该关联暂不可跳转（未配置入口）'); return; }
+      if (spec.unavailable) { U.toast('暂不可用：' + (spec.why || '目标功能未就绪')); return; }
+      U.closeDrawer(); U.closeModal();
+      var p = {};
+      if (spec.tab) p.tab = spec.tab;
+      if (spec.code) p.code = spec.code;
+      U.go(spec.view, p);
+      return;
+    }
+  });
+
   global.U = U;
 })(window);

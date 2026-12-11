@@ -234,8 +234,9 @@
     render: function (p, tab) {
       tab = tab || 'assets';
       var body = tab === 'assets' ? assetsPane() : legacyPane();
-      return '<div class="sec"><h2>策略资产</h2><span class="line"></span>' + U.tag('用户与 AI 共建后沉淀', 'b') + demoTag() + '</div>' +
-        '<div class="tip" style="margin-bottom:12px"><b>两类资产要分清</b>：① <b>共建策略（SA-xxxx）</b>——由你在「策略共建」中与 AI 共同形成、经验证并确认后沉淀，**可被参数与下游读取、可创建新版本 / 停用**；② <b>历史策略资产（ST-01..16）</b>——原型既有数据，**只读展示、保留原编号与分类**，不参与共建验证流程。策略资产不是预设目录。</div>' +
+      return U.pageHead({ title: '策略资产', tags: [U.tag('用户与 AI 共建后沉淀', 'b'), demoTag()],
+        brief: '共建策略与历史策略资产；列表只保留判断所需字段，参数与证据进入详情。',
+        longNote: '<b>两类资产要分清</b>：① <b>共建策略（SA-xxxx）</b>——在「策略共建」中与 AI 共同形成、经验证并确认后沉淀，<b>可被参数与下游读取、可创建新版本 / 停用</b>；② <b>历史策略资产（ST-01..16）</b>——原型既有数据，<b>只读展示、保留原编号与分类</b>，不参与共建验证流程。策略资产不是预设目录。<br><br><b>信息分层</b>：适用对象明细、全部参数、证据清单与版本历史进入详情；筛选采用「常用筛选 + 高级筛选」。' }) +
         tabs(tab, AS_TABS) + body;
     },
     after: function (host, p, tab) {
@@ -303,8 +304,11 @@
     tabs: [{ id: 'vr', label: '验证任务与报告' }, { id: 'effect', label: '效果验证与优化' }],
     render: function () {
       var tab = (arguments[1] || 'vr');
-      return '<div class="sec"><h2>策略验证</h2><span class="line"></span>' + U.tag('验证绑定策略版本', 'b') + demoTag() + '</div>' +
-        '<div class="tip" style="margin-bottom:12px">验证不是装饰模块：<b>只有通过验证（AI 自动 / 业务确认 / 混合）的策略才允许保存为正式策略资产</b>；验证状态区分「验证通过 / 未通过 / 不充分 / 待业务确认」。</div>' +
+      return U.pageHead({ title: '策略验证', tags: [U.tag('验证绑定策略版本', 'b'), demoTag()],
+        brief: '验证绑定策略版本；只有通过验证的策略才允许保存为正式策略资产。',
+        longNote: '验证不是装饰模块：<b>只有通过验证（AI 自动 / 业务确认 / 混合）的策略才允许保存为正式策略资产</b>；验证状态区分「验证通过 / 未通过 / 不充分 / 待业务确认」。<br><br>' +
+          '<b>四类验证必须分开</b>：策略合理性 / 数据充分性 / 模型可靠性 / 执行条件是否具备——<b>不能把数据不足显示为策略错误</b>。<br><br>' +
+          '<b>信息分层</b>：首屏保留验证任务与结论；验证报告明细、依据数据版本与调整记录进入详情。' }) +
         tabs(tab, [{ id: 'vr', label: '验证任务与报告' }, { id: 'effect', label: '效果验证与优化' }]) +
         (tab === 'effect' ? effectPane() : verifyList());
     },

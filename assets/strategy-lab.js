@@ -818,8 +818,11 @@
   U.register('strategylab', {
     title: '策略共建', crumb: 'AI采购与供应链策略平台 · 策略 · 策略共建（用户与 AI 共同形成策略）',
     render: function () {
-      return '<div class="sec"><h2>策略共建</h2><span class="line"></span>' + U.tag('用户与 AI 共建', 'b') + U.tag('演示数据 · 规则式 Mock（未接大模型）', 'demo') + '</div>' +
-        '<div class="tip" style="margin-bottom:12px">工作方式：<b>你提出业务问题 → AI 基于数据与知识分析 → 双方共同形成策略 → 验证 → 确认并沉淀为策略资产</b>。策略依据来自统一数据底座与三引擎（指标 / 图谱 / 版本），不预设答案。</div>' +
+      return U.pageHead({ title: '策略共建', tags: [U.tag('用户与 AI 共建', 'b'), U.tag('演示数据 · 规则式 Mock（未接大模型）', 'demo')],
+        brief: '你提出业务问题 → AI 基于数据与知识分析 → 双方共同形成策略 → 验证 → 沉淀为策略资产。',
+        longNote: '工作方式：<b>你提出业务问题 → AI 基于数据与知识分析 → 双方共同形成策略 → 验证 → 确认并沉淀为策略资产</b>。策略依据来自统一数据底座与三引擎（指标 / 图谱 / 版本），不预设答案。<br><br>' +
+          '<b>你不需要阅读 AI 的全部分析过程</b>：左侧对话只保留「对问题的理解 / 关键结论 / 待确认事项 / 下一步建议」；右侧成果区按「目标 → 适用范围 → 核心原则 → 关键措施 → 验证方式 → 风险约束」逐步形成；详细依据通过「分析依据」入口查看。<br><br>' +
+          '<b>状态区分</b>：AI 建议 / 用户待确认 / 已确认 / 验证中 / 验证完成 / 验证不充分——不只靠颜色表达。' }) +
         '<div class="ai-wrap slab-mode' + (OUT.collapsed ? ' out-off' : '') + '" style="height:calc(100vh - 214px)">' +
         leftPane() + rightPane() +
         '<div class="out-rail" id="slabRail" title="展开策略成果栏"><span class="r-ic">◀</span><span class="r-tx">策略成果</span></div>' +

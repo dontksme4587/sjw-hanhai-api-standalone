@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI采购与供应链策略平台 · v0.11（标准对象模板库 + 企业自定义分组 · 演示数据）</title>
-<link rel="stylesheet" href="assets/theme.css?v=20261211e1">
+<title>AI采购与供应链策略平台 · v0.12（信息密度弱化 + 业务关联指向 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261211g1">
 </head>
 <body>
 <div class="wrap">
-  <!-- 左侧抽屉式导航：默认收起 -->
-  <nav class="nav" id="nav">
+  <!-- 左侧导航：首层分组可收放（默认收起，仅显示分组标题），下层菜单为无序列表 -->
+  <nav class="nav open" id="nav">
     <div class="nav-brand">
       <div class="nav-logo">策</div>
       <div>
@@ -20,41 +20,53 @@
     </div>
     <div class="nav-toggle" id="navToggle">☰ <span>展开 / 收起导航</span></div>
     <div class="nav-items" id="navItems">
-      <div class="nav-item" data-view="ai" data-tab=""><span class="nav-ico">◈</span><span class="nav-label">AI 工作空间</span></div>
-      <div class="nav-group">
-        <div class="nav-glabel">业务建模</div>
-        <div class="nav-item" data-view="datahub" data-tab="sources"><span class="nav-ico">◇</span><span class="nav-label">数据接入与治理</span></div>
-        <div class="nav-item" data-view="bizobj" data-tab="types"><span class="nav-ico">◇</span><span class="nav-label">业务对象建模</span></div>
+      <div class="nav-item nav-solo" data-view="ai" data-tab=""><span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M20 14.5a2 2 0 0 1-2 2H9l-4.5 3.5V6.5a2 2 0 0 1 2-2h11.5a2 2 0 0 1 2 2z"/><path d="M8.6 11h.01M12 11h.01M15.4 11h.01"/></svg></span><span class="nav-label">AI 辅助分析决策</span></div>
+      <div class="nav-group" data-gid="model">
+        <div class="nav-ghead" title="业务建模（节点与关系）"><span class="nav-gico"><svg viewBox="0 0 24 24"><rect x="3.2" y="4" width="7.6" height="5.6" rx="1.4"/><rect x="13.2" y="14.4" width="7.6" height="5.6" rx="1.4"/><path d="M10.8 6.8h4.4a2 2 0 0 1 2 2v5.6"/><path d="M6.8 9.6v4.8a2 2 0 0 0 2 2h4.4"/></svg></span><span class="nav-gname">业务建模</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="datahub" data-tab="sources"><span class="nav-label">数据接入与治理</span></div>
+          <div class="nav-item nav-sub" data-view="bizobj" data-tab="types"><span class="nav-label">业务对象建模</span></div>
+        </div>
       </div>
-      <div class="nav-group">
-        <div class="nav-glabel">三引擎（严格递进）</div>
-        <div class="nav-item" data-view="dataengine" data-tab="jobs"><span class="nav-ico">▲</span><span class="nav-label">数据引擎 <em>一级</em></span></div>
-        <div class="nav-item" data-view="metricengine" data-tab="catalog"><span class="nav-ico">▲</span><span class="nav-label">指标引擎 <em>二级</em></span></div>
-        <div class="nav-item" data-view="kgengine" data-tab="build"><span class="nav-ico">▲</span><span class="nav-label">知识图谱引擎 <em>三级</em></span></div>
+      <div class="nav-group" data-gid="engine">
+        <div class="nav-ghead" title="三引擎（严格递进：数据 → 指标 → 图谱）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M3.5 19.5h5v-5h5v-5h5"/><path d="M18.5 6.5v4h-4"/><path d="M18.5 6.5L14 11"/></svg></span><span class="nav-gname">三引擎（严格递进）</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="dataengine" data-tab="jobs"><span class="nav-label">数据引擎 <em>一级</em></span></div>
+          <div class="nav-item nav-sub" data-view="metricengine" data-tab="catalog"><span class="nav-label">指标引擎 <em>二级</em></span></div>
+          <div class="nav-item nav-sub" data-view="kgengine" data-tab="build"><span class="nav-label">知识图谱引擎 <em>三级</em></span></div>
+        </div>
       </div>
-      <div class="nav-group">
-        <div class="nav-glabel">业务画像</div>
-        <div class="nav-item" data-view="profile" data-tab="sku"><span class="nav-ico">▤</span><span class="nav-label">SKU 画像</span></div>
-        <div class="nav-item" data-view="profile" data-tab="mat"><span class="nav-ico">▤</span><span class="nav-label">材料画像</span></div>
-        <div class="nav-item" data-view="profile" data-tab="sup"><span class="nav-ico">▤</span><span class="nav-label">供应商画像</span></div>
+      <div class="nav-group" data-gid="profile">
+        <div class="nav-ghead" title="业务画像（多维画像与风险）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M12 3.4l7.4 5.4-2.8 8.7H7.4L4.6 8.8z"/><circle cx="12" cy="10.4" r="1.3"/><path d="M12 3.4v5.7"/></svg></span><span class="nav-gname">业务画像</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="profile" data-tab="sku"><span class="nav-label">SKU 画像</span></div>
+          <div class="nav-item nav-sub" data-view="profile" data-tab="mat"><span class="nav-label">材料画像</span></div>
+          <div class="nav-item nav-sub" data-view="profile" data-tab="sup"><span class="nav-label">供应商画像</span></div>
+        </div>
       </div>
-      <div class="nav-group">
-        <div class="nav-glabel">分析与策略（知识应用层）</div>
-        <div class="nav-item" data-view="analytics" data-tab="catalog"><span class="nav-ico">◆</span><span class="nav-label">分析模型</span></div>
-        <div class="nav-item" data-view="strategylab" data-tab=""><span class="nav-ico">◈</span><span class="nav-label">策略共建 <em>默认</em></span></div>
-        <div class="nav-item" data-view="strategya" data-tab="assets"><span class="nav-ico">◎</span><span class="nav-label">策略资产</span></div>
-        <div class="nav-item" data-view="strategyverify" data-tab=""><span class="nav-ico">◎</span><span class="nav-label">策略验证</span></div>
-        <div class="nav-item" data-view="strategy" data-tab="par"><span class="nav-ico">◎</span><span class="nav-label">业务参数与策略参数</span></div>
-        <div class="nav-item" data-view="strategy" data-tab="opt"><span class="nav-ico">◎</span><span class="nav-label">策略优化与审批</span></div>
+      <div class="nav-group" data-gid="strategy">
+        <div class="nav-ghead" title="分析与策略（知识应用层：分析模型 / 策略共建 / 资产 / 验证 / 参数）"><span class="nav-gico"><svg viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="6.1"/><path d="M15.2 15.2l4.3 4.3"/><path d="M8.4 12.6v-2.2M10.6 12.6V8.8M12.8 12.6v-1.2"/></svg></span><span class="nav-gname">分析与策略</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="analytics" data-tab="catalog"><span class="nav-label">分析模型</span></div>
+          <div class="nav-item nav-sub" data-view="strategylab" data-tab=""><span class="nav-label">策略共建 <em>默认</em></span></div>
+          <div class="nav-item nav-sub" data-view="strategya" data-tab="assets"><span class="nav-label">策略资产</span></div>
+          <div class="nav-item nav-sub" data-view="strategyverify" data-tab=""><span class="nav-label">策略验证</span></div>
+          <div class="nav-item nav-sub" data-view="strategy" data-tab="par"><span class="nav-label">业务参数与策略参数</span></div>
+          <div class="nav-item nav-sub" data-view="strategy" data-tab="opt"><span class="nav-label">策略优化与审批</span></div>
+        </div>
       </div>
-      <div class="nav-group">
-        <div class="nav-glabel">备料与执行</div>
-        <div class="nav-item" data-view="execution" data-tab="prep"><span class="nav-ico">◐</span><span class="nav-label">策略主动备料</span></div>
-        <div class="nav-item" data-view="execution" data-tab="exe"><span class="nav-ico">◐</span><span class="nav-label">采购执行</span></div>
+      <div class="nav-group" data-gid="exec">
+        <div class="nav-ghead" title="备料与执行（策略主动备料 / 采购执行）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M12 2.8c2.9 1.9 4.6 4.8 4.6 8.4l-2.4 2.4H9.8L7.4 11.2c0-3.6 1.7-6.5 4.6-8.4z"/><circle cx="12" cy="9.6" r="1.5"/><path d="M9.8 13.6L8.2 18l2.6-1M14.2 13.6L15.8 18l-2.6-1"/></svg></span><span class="nav-gname">备料与执行</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="execution" data-tab="prep"><span class="nav-label">策略主动备料</span></div>
+          <div class="nav-item nav-sub" data-view="execution" data-tab="exe"><span class="nav-label">采购执行</span></div>
+        </div>
       </div>
-      <div class="nav-group">
-        <div class="nav-glabel">经营看板</div>
-        <div class="nav-item" data-view="dashboard" data-tab=""><span class="nav-ico">◱</span><span class="nav-label">采购经营看板</span></div>
+      <div class="nav-group" data-gid="board">
+        <div class="nav-ghead" title="经营看板（采购经营指标与下钻）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M4.2 17.2a8 8 0 1 1 15.6 0"/><path d="M12 17.2l3.9-4.9"/><circle cx="12" cy="17.2" r="1.5"/></svg></span><span class="nav-gname">经营看板</span><span class="nav-gcaret">▸</span></div>
+        <div class="nav-gbody">
+          <div class="nav-item nav-sub" data-view="dashboard" data-tab=""><span class="nav-label">采购经营看板</span></div>
+        </div>
       </div>
     </div>
     <div class="nav-foot">演示数据 · 未连接真实 SAP<br>AI 规则式（未接大模型）</div>
@@ -88,24 +100,24 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/mock-data.js?v=20261211e1"></script>
-<script src="assets/models.js?v=20261211e1"></script>
-<script src="assets/biz-data.js?v=20261211e1"></script>
-<script src="assets/object-templates.js?v=20261211e1"></script>
-<script src="assets/engines.js?v=20261211e1"></script>
-<script src="assets/ui-core.js?v=20261211e1"></script>
-<script src="assets/views-ai.js?v=20261211e1"></script>
-<script src="assets/views-model.js?v=20261211e1"></script>
-<script src="assets/views-graph.js?v=20261211e1"></script>
-<script src="assets/views-modeling.js?v=20261211e1"></script>
-<script src="assets/views-engines.js?v=20261211e1"></script>
-<script src="assets/strategy-lab.js?v=20261211e1"></script>
-<script src="assets/model-lab.js?v=20261211e1"></script>
-<script src="assets/views-profile.js?v=20261211e1"></script>
-<script src="assets/views-strategy.js?v=20261211e1"></script>
-<script src="assets/views-strategy-assets.js?v=20261211e1"></script>
-<script src="assets/views-execution.js?v=20261211e1"></script>
-<script src="assets/views-dashboard.js?v=20261211e1"></script>
+<script src="assets/mock-data.js?v=20261211g1"></script>
+<script src="assets/models.js?v=20261211g1"></script>
+<script src="assets/biz-data.js?v=20261211g1"></script>
+<script src="assets/object-templates.js?v=20261211g1"></script>
+<script src="assets/engines.js?v=20261211g1"></script>
+<script src="assets/ui-core.js?v=20261211g1"></script>
+<script src="assets/views-ai.js?v=20261211g1"></script>
+<script src="assets/views-model.js?v=20261211g1"></script>
+<script src="assets/views-graph.js?v=20261211g1"></script>
+<script src="assets/views-modeling.js?v=20261211g1"></script>
+<script src="assets/views-engines.js?v=20261211g1"></script>
+<script src="assets/strategy-lab.js?v=20261211g1"></script>
+<script src="assets/model-lab.js?v=20261211g1"></script>
+<script src="assets/views-profile.js?v=20261211g1"></script>
+<script src="assets/views-strategy.js?v=20261211g1"></script>
+<script src="assets/views-strategy-assets.js?v=20261211g1"></script>
+<script src="assets/views-execution.js?v=20261211g1"></script>
+<script src="assets/views-dashboard.js?v=20261211g1"></script>
 <script>
 (function () {
   'use strict';
@@ -116,17 +128,43 @@
     var st = JSON.parse(localStorage.getItem('psp_state') || '{}');
     if (st && st.view && U.viewDef(st.view)) { U.state.view = st.view; U.state.tab = st.tab || {}; }
   } catch (e) { }
-  // 导航展开状态（默认收起）
+  // 侧栏展开状态（v0.12：默认展开；用户手动收起后记忆）
   var nav = U.$('#nav');
-  if (localStorage.getItem(NAVKEY) === '1') nav.classList.add('open');
+  if (localStorage.getItem(NAVKEY) === '0') nav.classList.remove('open');
   U.$('#navToggle').onclick = function () {
     nav.classList.toggle('open');
     try { localStorage.setItem(NAVKEY, nav.classList.contains('open') ? '1' : '0'); } catch (e) { }
   };
+  // 首层分组：可收放、默认收起，展开状态单独记忆
+  var GKEY = 'psp_nav_groups', gOpen = {};
+  try { gOpen = JSON.parse(localStorage.getItem(GKEY) || '{}') || {}; } catch (e) { gOpen = {}; }
+  function saveGroups() { try { localStorage.setItem(GKEY, JSON.stringify(gOpen)); } catch (e) { } }
+  U.$$('#navItems .nav-group').forEach(function (g) {
+    var gid = g.dataset.gid;
+    if (gOpen[gid]) g.classList.add('open');
+    var head = U.$('.nav-ghead', g);
+    if (!head) return;
+    head.onclick = function (ev) {
+      ev.stopPropagation();
+      if (!nav.classList.contains('open')) { nav.classList.add('open'); try { localStorage.setItem(NAVKEY, '1'); } catch (e) { } }
+      g.classList.toggle('open');
+      gOpen[gid] = g.classList.contains('open'); saveGroups();
+    };
+  });
   // 导航点击
   U.$('#navItems').onclick = function (e) {
     var it = e.target.closest('.nav-item'); if (!it) return;
     U.go(it.dataset.view || 'ai', it.dataset.tab ? { tab: it.dataset.tab } : {});
+  };
+  // 当前所在分组自动展开（不改变其它分组的折叠状态）
+  var _paintNav = U.paintNav;
+  U.paintNav = function () {
+    _paintNav();
+    var act = U.$('#navItems .nav-item.active');
+    if (!act || !act.closest) return;
+    var g = act.closest('.nav-group');
+    // 仅临时展开（不写入记忆）：刷新后仍按「默认收起 + 用户手动展开」还原
+    if (g && !g.classList.contains('open')) g.classList.add('open');
   };
   // 抽屉
   U.$('#drawerClose').onclick = U.closeDrawer;

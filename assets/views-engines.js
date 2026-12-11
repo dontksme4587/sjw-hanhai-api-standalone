@@ -13,9 +13,9 @@
       return '<span class="tab ' + (t.id === tab ? 'active' : '') + '" data-tab="' + t.id + '">' + U.esc(t.label) + '</span>';
     }).join('') + '</div>';
   }
-  function head(title, sub, tags) {
-    return '<div class="sec"><h2>' + U.esc(title) + '</h2><span class="line"></span>' + (tags || []).join('') + '</div>' +
-      (sub ? '<div class="tip" style="margin-bottom:12px">' + sub + '</div>' : '');
+  /* v0.12：页面顶部 = 标题 + 一句话 + 主操作 + 「页面说明」入口；长说明收进抽屉 */
+  function head(title, brief, tags, longNote) {
+    return U.pageHead({ title: title, brief: brief || '', tags: tags || [], longNote: longNote || '', moreId: 'ph-' + title });
   }
   var DEMO = U.tag('演示数据 · 未连接真实 SAP', 'demo');
   var SIM = U.tag('原型模拟运行', 'warn');
@@ -67,9 +67,9 @@
     var ok = js.filter(function (j) { return j.status === '成功'; }).length;
     var bad = js.filter(function (j) { return j.status === '失败'; }).length;
     var other = js.length - ok - bad;
-    return U.kpiRow([{ label: 'JOB 总数', value: js.length, sub: '数据域 ' + js.map(function (j) { return j.domain; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length + ' 个' },
+    return U.statBar([{ label: 'JOB 总数', value: js.length, sub: '数据域 ' + js.map(function (j) { return j.domain; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length + ' 个' },
       { label: '成功', value: ok, sub: '最近执行均在今日' },
-      { label: '失败', value: bad, sub: bad ? js.filter(function (j) { return j.status === '失败'; }).map(function (j) { return j.id; }).join('/') : '无' },
+      { label: '失败', value: bad, tone: bad ? 'bad' : 'ok', sub: bad ? js.filter(function (j) { return j.status === '失败'; }).map(function (j) { return j.id; }).join('/') : '无' },
       { label: '其他', value: other, sub: '执行中 / 已终止' }]) +
       U.donut({ series: [{ name: '成功', value: ok }, { name: '失败', value: bad }, { name: '其他', value: other }], unit: '个', note: 'JOB 状态分布（原型模拟）' }) +
       '<div class="mini-h">运行失败与下游影响</div>' +
@@ -91,10 +91,10 @@
       ], note: '下游任务不能使用未完成、失败或过期的上游结果冒充有效结果' });
   }
   function deLogs() {
-    return U.kpiRow([
+    return U.statBar([
       { label: '今日执行记录', value: ENG.dataRecords().filter(function (r) { return r.at.indexOf('2026-12-11') === 0; }).length, sub: '含 1 次失败' },
       { label: '成功', value: ENG.dataRecords().filter(function (r) { return r.status === '成功'; }).length },
-      { label: '失败/终止', value: ENG.dataRecords().filter(function (r) { return r.status !== '成功'; }).length },
+      { label: '失败/终止', value: ENG.dataRecords().filter(function (r) { return r.status !== '成功'; }).length, tone: 'warn' },
       { label: '失败重试', value: ENG.dataJobs().some(function (j) { return j.id === 'JOB-D04' && !j.err && j.status === '成功'; }) ? '已补齐' : '待处理', sub: '委外订单域' }]) +
       U.table({ head: ['执行时间', '任务', '状态', '影响行数', '异常原因', '说明'],
         rows: ENG.dataRecords().map(function (r) { return [r.at, r.job, U.statusTag(r.status), r.rows, r.err || '—', r.note]; }), raw: true,
@@ -106,8 +106,10 @@
     render: function (p, tab) {
       tab = tab || 'jobs';
       var body = tab === 'jobs' ? deJobs() : tab === 'monitor' ? deMonitor() : tab === 'versions' ? deVersions() : deLogs();
-      return '<div class="sec"><h2>数据引擎</h2><span class="line"></span>' + U.tag('三引擎', 'b') + U.tag('一级推进', 'b') + DEMO + SIM + '</div>' +
-        '<div class="tip" style="margin-bottom:12px">职责：<b>统一管理平台所有数据接入与数据处理 JOB</b>（从「数据接入与治理」中独立出来）。输出＝可供后续业务处理使用的<b>实际数据及其版本</b>。</div>' +
+      return head('数据引擎', '统一管理所有数据接入与处理 JOB；输出可供下游使用的实际数据及其版本。', [U.tag('三引擎', 'b'), U.tag('一级推进', 'b'), DEMO, SIM],
+        '职责：<b>统一管理平台所有数据接入与数据处理 JOB</b>（从「数据接入与治理」中独立出来）。输出＝可供后续业务处理使用的<b>实际数据及其版本</b>。<br><br>' +
+        '<b>严格递进</b>：数据引擎完成并产生有效数据版本 → 指标引擎才能计算 → 知识图谱引擎才能构建 / 更新 → 分析模型与策略才可基于<b>已构建且有效</b>的图谱开展分析。上游未就绪时下游必须标记阻塞，不得冒充有效结果。<br><br>' +
+        '<b>信息分层</b>：首屏保留 JOB 状态、失败项与最近运行；连接配置、增量水位、限流、执行日志按需展开。') +
         strip(true) + tabs(tab, DE_TABS) + body;
     },
     after: function (host, p, tab) {
@@ -182,7 +184,7 @@
     var types = ENG.MET_TYPES;
     var byType = {};
     ENG.metricRels().forEach(function (r) { byType[r.type] = (byType[r.type] || 0) + 1; });
-    return U.kpiRow(types.map(function (t) { return { label: t, value: byType[t] || 0, sub: '语义独立，不得混用' }; })) +
+    return U.statBar(types.map(function (t) { return { label: t, value: byType[t] || 0, sub: '语义独立，不得混用' }; })) +
       '<div class="tip" style="margin-bottom:10px">⚠ 指标之间的关系<b>不能全部视为计算依赖</b>：计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注语义与来源依据；<b>相关性不等于因果</b>。</div>' +
       U.table({ head: ['关系编码', '关系语义', '起点指标', '终点指标', '业务依据', '来源', '状态', '操作'],
         rows: ENG.metricRels().map(function (r) {
@@ -209,8 +211,8 @@
   }
   function meVersions() {
     var live = ENG.metricVersions().filter(function (v) { return v.status.indexOf('当前有效') >= 0; })[0] || ENG.metricVersions()[0];
-    return U.kpiRow([{ label: '当前指标版本', value: live.v }, { label: '依据数据版本', value: live.basedOn },
-      { label: '就绪指标', value: live.ready + ' / 22', sub: live.blocked.length ? '未就绪 ' + live.blocked.join('/') : '全部就绪' },
+    return U.statBar([{ label: '当前指标版本', value: live.v }, { label: '依据数据版本', value: live.basedOn },
+      { label: '就绪指标', value: live.ready + ' / 22', tone: live.blocked.length ? 'warn' : 'ok', sub: live.blocked.length ? '未就绪 ' + live.blocked.join('/') : '全部就绪' },
       { label: '历史版本', value: ENG.metricVersions().length - 1 }]) +
       U.table({ head: ['指标版本', '生成时间', '依据数据版本', '覆盖范围', '就绪', '未就绪', '状态', '说明'],
         rows: ENG.metricVersions().map(function (v) { return [v.v, v.at, v.basedOn, v.scope, v.ready + ' / 22', v.blocked.length ? v.blocked.join('/') : '—', U.statusTag(v.status.indexOf('当前有效') >= 0 ? '正常' : '历史'), v.note]; }),
@@ -225,8 +227,10 @@
       tab = tab || 'catalog';
       var ready = ENG.metrics().filter(function (m) { return ENG.metricReady(m.id); }).length;
       var body = tab === 'catalog' ? meCatalog() : tab === 'define' ? meDefine() : tab === 'rels' ? meRels() : tab === 'jobs' ? meJobs() : meVersions();
-      return '<div class="sec"><h2>指标引擎</h2><span class="line"></span>' + U.tag('三引擎', 'b') + U.tag('二级推进', 'b') + DEMO + SIM + '</div>' +
-        '<div class="tip" style="margin-bottom:12px">职责：基于<b>已建模的业务对象及其属性</b>，把原始业务数据转换为可计算、可复用的业务指标（' + ENG.metrics().length + ' 项，当前就绪 ' + ready + ' 项）。<b>上游数据未就绪时，对应指标保持「未就绪」</b>，不参与图谱构建。</div>' +
+      return head('指标引擎', '把业务对象与属性转换为可计算、可复用的指标（' + ENG.metrics().length + ' 项，就绪 ' + ready + ' 项）。', [U.tag('三引擎', 'b'), U.tag('二级推进', 'b'), DEMO, SIM],
+        '职责：基于<b>已建模的业务对象及其属性</b>，把原始业务数据转换为可计算、可复用的业务指标。<b>上游数据未就绪时，对应指标保持「未就绪」</b>，不参与图谱构建。<br><br>' +
+        '<b>语义要求</b>：指标之间的关系不能全部视为计算依赖——计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注语义与来源依据，<b>相关性不等于因果</b>。<br><br>' +
+        '<b>信息分层</b>：首屏保留指标目录、就绪状态与关键依赖异常；指标公式、计算过程、完整依赖与版本进入详情。') +
         strip(true) + tabs(tab, ME_TABS) + body;
     },
     after: function (host, p, tab) {
@@ -295,8 +299,8 @@
 
   function kgBuild() {
     var gm = ENG.graphModel();
-    return U.kpiRow([{ label: '当前图谱版本', value: ENG.currentGraph().v, sub: ENG.currentGraph().status },
-      { label: '指标节点就绪', value: gm.totals.readyMetricNodes + ' / ' + gm.totals.metricNodes, sub: ENG.currentGraph().metricMissing.length ? '缺 ' + ENG.currentGraph().metricMissing.join('/') : '全部就绪' },
+    return U.statBar([{ label: '当前图谱版本', value: ENG.currentGraph().v, sub: ENG.currentGraph().status, tone: 'ok' },
+      { label: '指标节点就绪', value: gm.totals.readyMetricNodes + ' / ' + gm.totals.metricNodes, tone: ENG.currentGraph().metricMissing.length ? 'warn' : 'ok', sub: ENG.currentGraph().metricMissing.length ? '缺 ' + ENG.currentGraph().metricMissing.join('/') : '全部就绪' },
       { label: '对象节点 / 关系', value: gm.totals.objNodes + ' / ' + gm.totals.objEdges, sub: '实例层' },
       { label: '构建方式', value: '全量 / 增量 / 定期校验', sub: '见下方任务列表' }]) +
       U.table({ head: ['任务编码', '构建方式', '排程', '最近执行', '状态', '产出图谱版本', '说明', '操作'],
@@ -316,7 +320,7 @@
     var gm = ENG.graphModel();
     var objType = {};
     gm.objNodes.forEach(function (n) { objType[n.type] = (objType[n.type] || 0) + 1; });
-    return U.kpiRow([{ label: '类型层节点', value: gm.totals.typeNodes + gm.totals.metricNodes + gm.totals.strategyNodes, sub: '对象类型 ' + gm.totals.typeNodes + ' + 指标 ' + gm.totals.metricNodes + ' + 策略 ' + gm.totals.strategyNodes },
+    return U.statBar([{ label: '类型层节点', value: gm.totals.typeNodes + gm.totals.metricNodes + gm.totals.strategyNodes, sub: '对象类型 ' + gm.totals.typeNodes + ' + 指标 ' + gm.totals.metricNodes + ' + 策略 ' + gm.totals.strategyNodes },
       { label: '实例层对象节点', value: gm.totals.objNodes, sub: '含 ' + Object.keys(objType).length + ' 种实体类型' },
       { label: '类型层边', value: gm.totals.typeEdges, sub: '指标归属 + 指标关系' },
       { label: '实例层关系', value: gm.totals.objEdges + gm.totals.strategyEdges, sub: '实际建模 ' + gm.totals.objEdges + ' + 策略适用 ' + gm.totals.strategyEdges }]) +
@@ -448,8 +452,10 @@
       tab = tab || 'build';
       var g = ENG.currentGraph();
       var body = tab === 'build' ? kgBuild() : tab === 'nodes' ? kgNodes() : tab === 'rels' ? kgRels() : tab === 'viz' ? kgViz() : tab === 'checks' ? kgChecks() : kgVerLog();
-      return '<div class="sec"><h2>知识图谱引擎</h2><span class="line"></span>' + U.tag('三引擎', 'b') + U.tag('三级推进', 'b') + DEMO + SIM + '</div>' +
-        '<div class="tip" style="margin-bottom:12px">职责：把<b>业务对象、对象关系、指标及指标关系</b>组织成统一的业务知识网络（当前版本 <b>' + U.esc(g.v) + '</b> · ' + U.esc(g.status) + '）。图谱管理与可视化属于本引擎内部功能，<b>不额外建设重复的独立入口</b>。</div>' +
+      return head('知识图谱引擎', '把业务对象、对象关系与指标组织成统一知识网络（当前 ' + g.v + ' · ' + g.status + '）。', [U.tag('三引擎', 'b'), U.tag('三级推进', 'b'), DEMO, SIM],
+        '职责：把<b>业务对象、对象关系、指标及指标关系</b>组织成统一的业务知识网络。图谱管理与可视化属于本引擎内部功能，<b>不额外建设重复的独立入口</b>。<br><br>' +
+        '<b>关系语义</b>：对象关系 / 指标计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注；<b>不得把相关性自动表达为因果关系</b>。<br><br>' +
+        '<b>信息分层</b>：首屏保留当前图谱版本、构建状态与节点 / 关系计数；节点明细、关系明细、版本记录与构建日志进入二级详情。') +
         strip(true) + tabs(tab, KG_TABS) + body;
     },
     after: function (host, p, tab) {

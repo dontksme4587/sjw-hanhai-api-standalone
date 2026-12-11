@@ -92,7 +92,9 @@
       hook();
       var d = agg();
       var cats = M.MATERIALS.map(function (m) { return m.cat; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
-      return '<div class="sec"><h2>采购经营看板</h2><span class="line"></span>' + U.tag('经营事实 · 可下钻明细', 'b') + U.tag('演示数据 · 未连接真实 SAP', 'demo') + '</div>' +
+      return U.pageHead({ title: '采购经营看板', tags: [U.tag('经营事实 · 可下钻明细', 'b'), U.tag('演示数据 · 未连接真实 SAP', 'demo')],
+        brief: '按区间 / 供应商 / 材料类别 / 工厂筛选，查看采购金额、数量与交付表现，可下钻明细。',
+        longNote: '<b>看板不做成流程页面</b>：优先保留图表与经营判断所需信息；重复说明与无关字段已弱化。<br><br><b>口径</b>：金额 = 数量 × 单价（含税口径以明细为准）；交付及时率按承诺交期与实际到货计算，无数据时显式显示「暂无数据」而不是 0。<br><br><b>信息分层</b>：首屏保留区间筛选与关键经营指标；明细行与下钻依据进入抽屉。' }) +
         '<div class="filters"><select id="f-from">' + M.MONTHS.filter(function (m) { return m <= '2026-01'; }).map(function (m) { return '<option ' + (F.from === m ? 'selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
         '<span class="ev-note">→</span><select id="f-to">' + M.MONTHS.map(function (m) { return '<option ' + (F.to === m ? 'selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
         '<select id="f-sup"><option value="">全部供应商</option>' + M.SUPPLIERS.filter(function (s) { return !s.isOem; }).map(function (s) { return '<option ' + (F.sup === s.code ? 'selected' : '') + '>' + s.code + '</option>'; }).join('') + '</select>' +

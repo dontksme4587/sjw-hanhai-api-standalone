@@ -569,3 +569,63 @@ console.log('== 业务对象模板库与分组（v0.11） ==');
 
   console.log('  —— v0.11 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();
+/* ---------------- 导航分层结构自检（原 v0.12，已并入 v0.11；读 index.html / theme.css 断言） ---------------- */
+console.log('== 导航分层（并入 v0.11） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  var css = fs.readFileSync(__dirname + '/theme.css', 'utf8');
+  var gcount = (html.match(/class="nav-group"/g) || []).length;
+  ck(gcount === 6, '导航首层分组 ' + gcount + ' 个（业务建模 / 三引擎 / 业务画像 / 分析与策略 / 备料与执行 / 经营看板）');
+  ck((html.match(/class="nav-ghead"/g) || []).length === 6, '每个分组都有可收放标题 nav-ghead');
+  ck((html.match(/class="nav-gbody"/g) || []).length === 6, '每个分组都有分组体 nav-gbody');
+  ck((html.match(/nav-gico/g) || []).length === 6 && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×6）');
+  ck(html.indexOf('<nav class="nav open" id="nav">') >= 0, '侧栏默认展开（nav open）');
+  var sub = (html.match(/class="nav-item nav-sub"/g) || []).length;
+  ck(sub === 17, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
+  ck(!/class="nav-item nav-sub"[^>]*>(<span class="nav-ico")/.test(html), '下层菜单已去掉图标（nav-sub 内无 nav-ico）');
+  ck(css.indexOf('.nav-item.nav-sub::before') >= 0 && css.indexOf('content:"•"') >= 0, '下层菜单使用无序项目符号 •');
+  ck(/\.nav-gname\{[^}]*font-weight:700/.test(css), '分组标题加粗（font-weight:700）');
+  ck(/\.nav-ghead\{[^}]*box-shadow:0 6px 16px/.test(css), '分组标题有立体阴影（box-shadow）');
+  ck(css.indexOf('.nav-group.open .nav-gbody{display:block') >= 0 && /\.nav-gbody\{display:none/.test(css), '分组默认收起、点击展开');
+  ck(css.indexOf('.nav:not(.open) .nav-group.open .nav-gbody{display:none}') >= 0, '侧栏收起时分组体一并隐藏');
+  ck(html.indexOf('psp_nav_groups') >= 0 && html.indexOf('psp_nav_open') >= 0, '侧栏与分组的展开状态分别记忆（localStorage）');
+  ck(html.indexOf('AI 辅助分析决策') > 0 && html.indexOf('AI 工作空间') < 0, '导航首项已按用户要求改名为「AI 辅助分析决策」');
+  console.log('  —— 导航分层自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.12 新增：信息密度弱化与业务关联指向 自检 ---------------- */
+console.log('== 信息分层与关联指向（v0.12） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var core = R('ui-core.js'), css = R('theme.css'), mod = R('views-modeling.js');
+  var model = R('model-lab.js'), eng = R('views-engines.js'), prof = R('views-profile.js');
+  var strat = R('views-strategy.js'), exec = R('views-execution.js'), dash = R('views-dashboard.js');
+  var sa = R('views-strategy-assets.js'), lab = R('strategy-lab.js'), html = R('../index.html');
+
+  ck(/U\.statBar = function/.test(core) && /U\.chain = function/.test(core) && /U\.block = function/.test(core) && /U\.pageHead = function/.test(core) && /U\.noteList = function/.test(core),
+    '新增信息分层通用组件：statBar / chain / block / pageHead / noteList（放 ui-core.js，非逐页重复实现）');
+  ck(core.indexOf("kind === 'task' ? '任务衔接' : '业务关系'") >= 0, '横向指向严格区分「业务关系」与「任务衔接」两种语义');
+  ck(core.indexOf('U._notes') >= 0 && core.indexOf('data-page-note') >= 0, '页面长说明集中存放，点「页面说明」抽屉查看（不在首屏铺开）');
+  ck(/\.stat-bar\{/.test(css) && /\.chain\{/.test(css) && /\.cn\{/.test(css) && /\.block\{/.test(css) && /\.chain-kind-task/.test(css),
+    '配套样式已定义（stat-bar / chain / cn / block / 两种链条标签）');
+  ck(model.indexOf('U.pageHead({') >= 0 && model.indexOf("kind: 'task'") >= 0, '分析模型：顶部收敛为 pageHead + 任务链（目录 → 运行 → 结果 → 确认 → 交叉 → 运行记录）');
+  ck(eng.indexOf('U.pageHead') >= 0 && (eng.split('head(').length - 1) >= 3, '三引擎：三个引擎页面顶部统一为 pageHead（长说明进抽屉）');
+  ck((prof.split('U.chain(').length - 1) >= 3 && prof.indexOf('关系指向') >= 0, '业务画像：SKU / 材料 / 供应商详情新增「业务关系」横向指向（3 条，语义标注为关系）');
+  ck((strat.split('U.pageHead').length - 1) === 3, '策略体系 / 参数 / 优化审批 三页顶部统一');
+  ck(exec.indexOf('U.pageHead') >= 0 && dash.indexOf('U.pageHead') >= 0 && sa.indexOf('U.pageHead') >= 0 && lab.indexOf('U.pageHead') >= 0,
+    '备料 / 采购执行 / 经营看板 / 策略共建 / 策略资产与验证 顶部统一');
+  ck((mod.split('U.noteList(').length - 1) >= 3, '数据接入 / 业务对象建模 / 分析模型：底部多条口径收敛为「查看全部口径」');
+  ck((mod.split('U.chain(').length - 1) >= 3, '业务对象建模与数据接入：新增任务链与数据链路指向');
+  ck((model.split('U.statBar(').length - 1) >= 2 && (eng.split('U.statBar(').length - 1) >= 5 && (mod.split('U.statBar(').length - 1) >= 4,
+    '大 KPI 卡改为轻量统计行（model-lab ≥2 / views-engines ≥5 / views-modeling ≥4）');
+  ck(html.indexOf('v0.12（信息密度弱化') >= 0 && html.indexOf('?v=20261211g1') >= 0, 'index.html 标题与资源版本号已更新为 v0.12');
+  ck((html.match(/nav-gico"><svg/g) || []).length === 6 && (html.match(/nav-ico"><svg/g) || []).length === 1,
+    '导航图标统一为内联 SVG 线性描边风格（6 个分组 + 1 个首项）');
+  ck(['>◇<', '>▲<', '>▤<', '>◆<', '>◐<', '>◱<', '>◈<'].every(function (s) { return html.indexOf(s) < 0; }),
+    '旧字符图标（◇ ▲ ▤ ◆ ◐ ◱ ◈）已全部移除，不再出现「图标语义不匹配 / 风格杂乱」');
+  ck(/\.nav-ico svg,\.nav-gico svg\{[^}]*fill:none[^}]*stroke-width:1\.7/.test(css), '线性描边统一样式已定义（fill:none + stroke-width:1.7 + 圆头圆角）');
+  console.log('  —— v0.12 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
