@@ -166,6 +166,33 @@ body{
 .kgv-legend .lg-solid,.kgv-legend .lg-dash{width:16px;height:0;flex:0 0 16px;border-radius:0;border-top:2.4px solid #8e9bb0}
 .kgv-legend .lg-dash{border-top-style:dashed}
 
+/* ---------------- v0.13 平台整体架构图（左上角「!」弹窗） ---------------- */
+.flowmap{width:100%}
+/* 默认显示矢量重绘版；仅当 assets/flow-overview.png 真正加载成功时切换为图片 */
+.flowmap .fm-img{display:none;width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:12px;background:var(--surface-2)}
+.flowmap.fm-img-ok .fm-img{display:block}
+.flowmap.fm-img-ok .fm-draw{display:none}
+.fm-draw{width:100%;aspect-ratio:16/9;display:flex;flex-direction:column;border-radius:12px;padding:14px 16px;
+  background:linear-gradient(160deg,#f8fbff 0%,#eef3fb 100%);border:1px solid var(--line)}
+.fm-title{font-size:15px;font-weight:700;color:var(--ink);text-align:center;margin-bottom:10px;letter-spacing:.5px}
+.fm-cols{flex:1;display:flex;align-items:stretch;gap:5px;min-height:0}
+.fm-col{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.fm-stage{font-size:11.5px;color:var(--brand-deep);background:rgba(37,99,235,.08);border-radius:7px;padding:3px 8px;text-align:center;white-space:nowrap}
+.fm-stage b{font-family:var(--mono,monospace);margin-right:4px;opacity:.65}
+.fm-card{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 9px;display:flex;
+  flex-direction:column;gap:5px;box-shadow:var(--sh-1);overflow:hidden}
+.fm-name{font-size:12.5px;font-weight:700;color:var(--ink)}
+.fm-goal{font-size:10.5px;color:var(--ink-3);line-height:1.4}
+.fm-card ul{margin:0;padding-left:13px;font-size:10.5px;color:var(--ink-2);line-height:1.5}
+.fm-sub{border-top:1px dashed var(--line-2);padding-top:5px;margin-top:1px}
+.fm-sub:first-child{border-top:0;padding-top:0;margin-top:0}
+.fm-sname{font-size:11.5px;font-weight:600;color:var(--brand-deep)}
+.fm-sgoal{font-size:10px;color:var(--ink-3);margin-bottom:2px}
+.fm-arrow{display:flex;align-items:center;color:var(--ink-3);font-size:14px;padding:0 1px}
+.fm-foot{margin-top:8px;font-size:10.5px;color:var(--ink-3);text-align:center}
+.fm-col.c-green .fm-stage{color:var(--ok);background:rgba(15,138,95,.09)}
+.fm-col.c-value .fm-stage{color:#6d4bd8;background:rgba(109,75,216,.09)}
+
 /* ---------------- 主工作区 ---------------- */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 .topbar{display:flex;align-items:center;gap:12px;padding:10px 18px;background:rgba(255,255,255,.72);

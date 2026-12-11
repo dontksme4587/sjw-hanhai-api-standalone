@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI采购与供应链策略平台 · v0.13（图谱交互优化 + 三引擎页精简 · 演示数据）</title>
-<link rel="stylesheet" href="assets/theme.css?v=20261211h1">
+<title>AI采购与供应链策略平台 · v0.14（业务模型管理：模型目录 / 设计 / 跨模型关联 / 检查发布 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261211i1">
 </head>
 <body>
 <div class="wrap">
@@ -25,7 +25,8 @@
         <div class="nav-ghead" title="业务建模（节点与关系）"><span class="nav-gico"><svg viewBox="0 0 24 24"><rect x="3.2" y="4" width="7.6" height="5.6" rx="1.4"/><rect x="13.2" y="14.4" width="7.6" height="5.6" rx="1.4"/><path d="M10.8 6.8h4.4a2 2 0 0 1 2 2v5.6"/><path d="M6.8 9.6v4.8a2 2 0 0 0 2 2h4.4"/></svg></span><span class="nav-gname">业务建模</span><span class="nav-gcaret">▸</span></div>
         <div class="nav-gbody">
           <div class="nav-item nav-sub" data-view="datahub" data-tab="sources"><span class="nav-label">数据接入与治理</span></div>
-          <div class="nav-item nav-sub" data-view="bizobj" data-tab="types"><span class="nav-label">业务对象建模</span></div>
+          <div class="nav-item nav-sub" data-view="bizobj" data-tab="types"><span class="nav-label">业务对象管理</span></div>
+          <div class="nav-item nav-sub" data-view="bizmodel" data-tab="catalog"><span class="nav-label">业务模型管理</span></div>
         </div>
       </div>
       <div class="nav-group" data-gid="engine">
@@ -99,24 +100,25 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/mock-data.js?v=20261211h1"></script>
-<script src="assets/models.js?v=20261211h1"></script>
-<script src="assets/biz-data.js?v=20261211h1"></script>
-<script src="assets/object-templates.js?v=20261211h1"></script>
-<script src="assets/engines.js?v=20261211h1"></script>
-<script src="assets/ui-core.js?v=20261211h1"></script>
-<script src="assets/views-ai.js?v=20261211h1"></script>
-<script src="assets/views-model.js?v=20261211h1"></script>
-<script src="assets/views-graph.js?v=20261211h1"></script>
-<script src="assets/views-modeling.js?v=20261211h1"></script>
-<script src="assets/views-engines.js?v=20261211h1"></script>
-<script src="assets/strategy-lab.js?v=20261211h1"></script>
-<script src="assets/model-lab.js?v=20261211h1"></script>
-<script src="assets/views-profile.js?v=20261211h1"></script>
-<script src="assets/views-strategy.js?v=20261211h1"></script>
-<script src="assets/views-strategy-assets.js?v=20261211h1"></script>
-<script src="assets/views-execution.js?v=20261211h1"></script>
-<script src="assets/views-dashboard.js?v=20261211h1"></script>
+<script src="assets/mock-data.js?v=20261211i1"></script>
+<script src="assets/models.js?v=20261211i1"></script>
+<script src="assets/biz-data.js?v=20261211i1"></script>
+<script src="assets/object-templates.js?v=20261211i1"></script>
+<script src="assets/engines.js?v=20261211i1"></script>
+<script src="assets/ui-core.js?v=20261211i1"></script>
+<script src="assets/views-ai.js?v=20261211i1"></script>
+<script src="assets/views-model.js?v=20261211i1"></script>
+<script src="assets/views-graph.js?v=20261211i1"></script>
+<script src="assets/views-modeling.js?v=20261211i1"></script>
+<script src="assets/biz-model.js?v=20261211i1"></script>
+<script src="assets/views-engines.js?v=20261211i1"></script>
+<script src="assets/strategy-lab.js?v=20261211i1"></script>
+<script src="assets/model-lab.js?v=20261211i1"></script>
+<script src="assets/views-profile.js?v=20261211i1"></script>
+<script src="assets/views-strategy.js?v=20261211i1"></script>
+<script src="assets/views-strategy-assets.js?v=20261211i1"></script>
+<script src="assets/views-execution.js?v=20261211i1"></script>
+<script src="assets/views-dashboard.js?v=20261211i1"></script>
 <script>
 (function () {
   'use strict';
@@ -170,8 +172,39 @@
   U.$('#drawerMask').onclick = U.closeDrawer;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') U.closeDrawer(); });
   U.$('#resetAi').onclick = function () { if (window.U.aiReset) { window.U.aiReset(); U.toast('已清空对话与任务上下文（演示数据不变）'); } };
-  // 左上角「!」：平台流程总览（所有页面可用；不改变导航位置，不清空当前状态）
-  U.$('#flowInfo').onclick = function () { U.modal({ title: '从业务数据到智能决策与执行闭环', body: U.flowOverview(), width: 'min(720px, 92vw)' }); };
+  // 左上角「!」：平台整体架构图（16:9，可关闭；所有页面可用，不改变导航与页面状态）
+  // 若把架构图图片放到 assets/flow-overview.png，将自动优先显示该图片；否则显示等价矢量重绘版。
+  U.flowMap = function () {
+    var cols = [
+      { no: '01', stage: '基础准备', c1: 'c-blue', name: '数据接入与治理', goal: '构建可信、完整的数据基础',
+        items: ['数据源管理', 'SAP 连接配置', '数据对象', '字段映射', '数据质量治理'] },
+      { no: '02', stage: '业务建模', c1: 'c-green', name: '业务对象建模', goal: '定义业务对象与关系',
+        items: ['对象类型（标准模板 + 企业启用）', '对象属性（标准 + 企业扩展）', '数据来源关联', '关系定义', '建模验证', '实际建模（迁入图谱构建链路）'] },
+      { no: '03', stage: '三级引擎', c1: 'c-eng', name: '三引擎体系 · 逐级推进', goal: '数据 → 指标 → 图谱，严格递进', three: [
+        { n: '数据引擎', g: '基础数据接入与处理', its: ['数据同步任务', '任务监控与日志', '数据版本管理'] },
+        { n: '指标引擎', g: '计算指标 · 转换为业务指标', its: ['指标定义与管理', '指标计算任务', '指标结果管理'] },
+        { n: '知识图谱引擎', g: '构建业务知识图谱', its: ['图谱构建与更新', '图谱可视化与查询', '图谱版本管理'] }] },
+      { no: '04', stage: '分析应用', c1: 'c-app', name: '分析与应用', goal: '基于图谱开展分析，形成可执行洞察', three: [
+        { n: '分析模型与标签', g: '基于图谱开展业务分析', its: ['ABC / XYZ / 卡拉杰克', '模型检查与运行', '标签固化与追溯'] },
+        { n: '业务画像', g: '多维评估 · 精准画像', its: ['SKU / 材料 / 供应商', '雷达图与 10 分制评分', '画像指标配置'] },
+        { n: '策略中心', g: '基于洞察制定策略', its: ['策略建议与优化', '策略审批与发布', '效果验证与迭代'] }] },
+      { no: '05', stage: '智能决策', c1: 'c-value', name: '业务价值', goal: '让数据转化为经营决策',
+        items: ['全链路可追溯', '智能化决策支持', '业务持续优化'] }
+    ];
+    var body = cols.map(function (c) {
+      var inner = c.three ? c.three.map(function (t) {
+        return '<div class="fm-sub"><div class="fm-sname">' + U.esc(t.n) + '</div><div class="fm-sgoal">' + U.esc(t.g) + '</div><ul>' +
+          t.its.map(function (i) { return '<li>' + U.esc(i) + '</li>'; }).join('') + '</ul></div>';
+      }).join('') : '<ul>' + (c.items || []).map(function (i) { return '<li>' + U.esc(i) + '</li>'; }).join('') + '</ul>';
+      return '<div class="fm-col ' + c.c1 + '"><div class="fm-stage"><b>' + c.no + '</b>' + U.esc(c.stage) + '</div>' +
+        '<div class="fm-card"><div class="fm-name">' + U.esc(c.name) + '</div><div class="fm-goal">' + U.esc(c.goal) + '</div>' + inner + '</div></div>';
+    }).join('<div class="fm-arrow">→</div>');
+    return '<div class="flowmap">' +
+      '<img class="fm-img" src="assets/flow-overview.png" alt="从业务数据到智能决策" onload="this.parentNode.classList.add(\'fm-img-ok\')" onerror="this.parentNode.classList.add(\'fm-img-miss\')">' +
+      '<div class="fm-draw"><div class="fm-title">从业务数据到智能决策</div><div class="fm-cols">' + body + '</div>' +
+      '<div class="fm-foot">业务对象是积木 · 业务模型是按业务领域组织的关系网络 · 知识图谱依据模型蓝图与真实数据构建</div></div></div>';
+  };
+  U.$('#flowInfo').onclick = function () { U.modal({ title: '从业务数据到智能决策（平台整体架构）', body: U.flowMap(), width: 'min(1200px, 95vw)' }); };
   U.$('#modalClose').onclick = U.closeModal;
   U.$('#modalMask').onclick = U.closeModal;
   // v0.11：加载本地保存的「对象启用 / 自定义分组 / 扩展属性 / 模板升级」状态

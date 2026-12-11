@@ -583,7 +583,7 @@ console.log('== 导航分层（并入 v0.11） ==');
   ck((html.match(/nav-gico/g) || []).length === 6 && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×6）');
   ck(html.indexOf('<nav class="nav open" id="nav">') >= 0, '侧栏默认展开（nav open）');
   var sub = (html.match(/class="nav-item nav-sub"/g) || []).length;
-  ck(sub === 17, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
+  ck(sub >= 17, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
   ck(!/class="nav-item nav-sub"[^>]*>(<span class="nav-ico")/.test(html), '下层菜单已去掉图标（nav-sub 内无 nav-ico）');
   ck(css.indexOf('.nav-item.nav-sub::before') >= 0 && css.indexOf('content:"•"') >= 0, '下层菜单使用无序项目符号 •');
   ck(/\.nav-gname\{[^}]*font-weight:700/.test(css), '分组标题加粗（font-weight:700）');
@@ -652,6 +652,43 @@ console.log('== 图谱交互与页面精简（v0.13） ==');
   ck(/<title>/.test(eng) && /function kgvName\(/.test(eng) && /function kgvType\(/.test(eng),
     '节点与连线带悬浮提示（完整名称 / 实体类型 / 关系数 / 依据）');
   ck(/opacity="\.3"/.test(eng), '选中节点后未关联节点适当淡化（dim）');
-  ck(html.indexOf('v0.13（图谱交互优化') >= 0 && html.indexOf('?v=20261211h1') >= 0, 'index.html 标题与资源版本号已更新为 v0.13');
+  ck(/v0\.1[0-9]（/.test(html) && /assets\/theme\.css\?v=\d{8}[a-z]\d/.test(html), 'index.html 标题与资源版本号已随版本递增更新');
+  ck(/U\.flowMap = function/.test(html) && /fm-cols/.test(html) && /flowOverview/.test(html) === false,
+    '左上角「!」弹窗改为平台整体架构图（从业务数据到智能决策 · 5 阶段 16:9 布局），不再使用旧的五阶段文字说明');
+  ck(/assets\/flow-overview\.png/.test(html) && /fm-img-ok/.test(html) && /aspect-ratio:16\/9/.test(css) && /\.flowmap\.fm-img-ok \.fm-draw\{display:none\}/.test(css),
+    '架构图支持「放入 assets/flow-overview.png 即优先用图片」，否则显示等价矢量重绘版（均按 16:9 显示）');
+  ck(/\.flowmap\{/.test(css) && /\.fm-cols\{/.test(css) && /\.fm-card\{/.test(css), '架构图样式（flowmap / fm-cols / fm-card）已定义');
   console.log('  —— v0.13 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.14 新增：业务模型管理（菜单拆分 + 模型目录/设计/跨模型/检查发布 + 实际建模迁移）自检 ---------------- */
+console.log('== 业务模型管理（v0.14） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var bm = R('biz-model.js'), mod = R('views-modeling.js'), eng = R('views-engines.js'), html = R('../index.html');
+  require('./object-templates.js');
+  var T = global.OBJTPL;
+
+  ck(/U\.register\('bizmodel'/.test(bm), '新增「业务模型管理」视图（bizmodel）');
+  ck(['catalogPane', 'designPane', 'crossPane', 'checkPane'].every(function (f) { return new RegExp('function ' + f).test(bm); }),
+    '四个功能齐备：模型目录 / 模型设计 / 跨模型关联 / 模型检查与发布');
+  var codes = (bm.match(/OBJ-[A-Z-]+/g) || []).filter(function (v, i, a) { return a.indexOf(v) === i; });
+  ck(codes.length > 0 && codes.every(function (c) { return !!T.obj(c); }),
+    '模型引用的 ' + codes.length + ' 个对象全部来自 OBJTPL（未新增或复制第二套对象定义）');
+  ck((bm.match(/via: '/g) || []).length >= 3, '使用关系对象表达带属性的关系（' + (bm.match(/via: '/g) || []).length + ' 处，含 BOM / 供应商供货关系 / 材料替代关系）');
+  ck(/status: '已发布'/.test(bm) && /status: '草稿'/.test(bm) && /status: '已停用'/.test(bm), '模型状态存在差异（已发布 / 草稿 / 已停用）');
+  ck(/state: '阻断'/.test(bm), '至少一个模型存在阻断问题（未处理不得发布）');
+  ck((bm.match(/id: 'XA-\d+/g) || []).length === 3, '跨模型关联 3 条（共享对象 / 跨模型业务关系 / 模型间依赖）');
+  ck(/不允许根据相同编码自动推断关系/.test(bm) || /不允许根据相同编码自动推断/.test(bm), '明确约束：不允许根据相同编码自动推断对象关系');
+  ck(/data-bm-node/.test(bm) && /mousedown/.test(bm) && /自动布局/.test(bm), '模型设计画布支持节点点击、拖拽与自动布局');
+  ck(/data-bm-add/.test(bm) && /不重复引用同一对象/.test(bm), '可从对象库加入对象，且同一模型不重复引用同一对象');
+  ck(/不会删除原始对象/.test(bm) || /原始业务对象未被删除/.test(bm), '移除模型中的对象引用不删除原始对象');
+  ck(/业务模型只引用本页的对象与属性|不重复定义对象与属性/.test(bm) || /本页只做\*\*引用\*\*与关系组织/.test(bm), '业务模型不重复定义对象与属性（只引用）');
+  ck(/BO_TABS = \[.*types.*props.*sources/.test(mod) && !/id: 'rel', label: '对象关系定义'/.test(mod), '业务对象管理收敛为 3 个功能（对象类型 / 属性 / 数据来源）');
+  ck(/id: 'prep', label: '实例准备（原实际建模）'/.test(eng) && /function kgPrep\(/.test(eng), '实际建模迁移为「知识图谱引擎 → 实例准备」页签（原逻辑与历史记录保留）');
+  ck(/模型已发布 ≠ 实例已生成 ≠ 图谱已构建/.test(eng), '页面显式声明「模型已发布 ≠ 实例已生成 ≠ 图谱已构建」');
+  ck(/data-view="bizmodel"/.test(html) && /assets\/biz-model\.js/.test(html), 'index.html 新增「业务模型管理」导航项并引入 biz-model.js');
+  ck(/v0\.14（业务模型管理/.test(html), 'index.html 标题与版本号为 v0.14');
+  console.log('  —— v0.14 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

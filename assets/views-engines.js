@@ -294,7 +294,8 @@
   });
 
   /* ============================ 3. 知识图谱引擎 ============================ */
-  var KG_TABS = [{ id: 'build', label: '图谱构建任务' }, { id: 'nodes', label: '节点构成' }, { id: 'rels', label: '关系定义与实例' }, { id: 'viz', label: '图谱可视化与查询' }, { id: 'checks', label: '构建检查' }, { id: 'verlog', label: '版本与日志' }];
+  /* v0.14：新增「实例准备」页签——承接原「业务对象建模 → 实际建模」的职能（实例与关系生成），与图谱构建分两步 */
+  var KG_TABS = [{ id: 'prep', label: '实例准备（原实际建模）' }, { id: 'build', label: '图谱构建任务' }, { id: 'nodes', label: '节点构成' }, { id: 'rels', label: '关系定义与实例' }, { id: 'viz', label: '图谱可视化与查询' }, { id: 'checks', label: '构建检查' }, { id: 'verlog', label: '版本与日志' }];
   var KG_F = { pick: 'mat|M001', sel: null, edge: null, src: '', pend: false, kw: '', _t: null };
 
   function kgBuild() {
@@ -585,6 +586,55 @@
     });
   })();
 
+  /* v0.14：实例准备（原「业务对象建模 → 实际建模」的职能迁移落点） */
+  function kgPrep() {
+    var cur = ENG.bmState(), runs = ENG.bmRuns();
+    var curRun = runs.filter(function (r) { return r.current; })[0] || {};
+    var fail = runs.filter(function (r) { return r.status === '失败'; });
+    return U.statBar([
+      { label: '当前有效实例集', value: cur.current, sub: '基于数据版本 ' + (curRun.dataVer || '—') + '（数据截止 ' + (curRun.deadline || '—') + '）' },
+      { label: '触发方式', value: cur.schedule, sub: '支持后台定时执行与手动触发' },
+      { label: '准备历史', value: runs.length + ' 次', sub: '成功 ' + runs.filter(function (r) { return r.status === '成功'; }).length + ' · 失败 ' + fail.length },
+      { label: '最近一次失败', value: fail.length ? fail[0].at : '无', tone: fail.length ? 'warn' : 'ok', sub: fail.length ? '未覆盖上一次有效实例集' : '—' }
+    ]) +
+      '<div class="tip">本页是<b>原「业务对象建模 → 实际建模」</b>的职能迁移落点：依据<b>已发布业务模型</b>与真实数据，<b>识别实际对象并生成实例</b>、<b>识别对象关系并生成关系实例</b>，为图谱构建提供输入。<b>它与「图谱构建」是两步，不合并为一个不可追溯的动作。</b></div>' +
+      '<div class="actions" style="margin:10px 0"><span class="btn primary sm" data-bmbuild="1">手动执行实例准备</span>' +
+      '<span class="btn sm ghost" data-bm-model>查看业务模型管理</span>' +
+      '<span class="ev-note">记录：模型版本 / 数据来源 / 数据截止 / 构建批次 / 对象与关系数量 / 成功失败 / 异常与日志</span></div>' +
+      U.table({ head: ['准备时间', '触发方式', '依据模型', '对象范围', '关系实例', '数据来源', '数据版本', '数据截止', '状态', '操作'],
+        rows: runs.map(function (r, i) {
+          return [r.at, r.mode, 'BM-PUR-01 V1.2 等 3 个模型', r.objs, r.rels, r.source, r.dataVer, r.deadline,
+            r.status === '成功' ? U.statusTag(r.current ? '正常' : '已完成') : U.statusTag('失败'),
+            '<span class="btn sm ghost" data-bmrun="' + i + '">详情</span>'];
+        }), raw: true, note: '⚠ <b>模型已发布 ≠ 实例已生成 ≠ 图谱已构建</b>；失败不覆盖上一次有效实例集，历史记录全部保留' }) +
+      '<div class="mini-h">与业务模型管理的接口（输入）</div>' +
+      U.table({ head: ['输入项', '说明'], cls: 'compact', rows: [
+        ['模型编码 / 版本', 'BM-PUR-01 V1.2 · BM-PLAN-01 V1.0 · BM-PROD-01 V0.3（记录所用模型版本以便追溯）'],
+        ['对象类型引用', '仅使用已启用对象；缺失时记为异常并跳过，<b>不自行造对象</b>'],
+        ['关系定义', '按关系定义识别实际关系；关系对象走两跳（如供应商 → 供货关系 → 材料）'],
+        ['跨模型关联', '共享对象不重复生成实例；跨模型关系按关联定义生成']
+      ] });
+  }
+  /* v0.14：实例准备页的交互（document 级委托） */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-bmbuild],[data-bmrun],[data-bm-model]') : null;
+    if (!b) return;
+    var v = U.$('#view'); if (!(v && v.contains(b))) return;
+    if (b.hasAttribute('data-bm-model')) { U.go('bizmodel', { tab: 'catalog' }); return; }
+    if (b.hasAttribute('data-bmbuild')) {
+      var r = ENG.runBuild('手动');
+      U.toast(r.err ? ('实例准备失败：' + r.err) : ('实例准备成功 → 当前有效实例集 ' + r.ok + '（基于 ' + ENG.dataLive() + '）'));
+      U.paintView(); return;
+    }
+    var idx = parseInt(b.getAttribute('data-bmrun'), 10), rr = ENG.bmRuns()[idx];
+    if (!rr) return;
+    U.drawer({ title: U.esc('实例准备记录 · ' + rr.at), tag: U.tag(rr.status, rr.status === '成功' ? 'ok' : 'bad'),
+      body: U.table({ head: ['项', '内容'], cls: 'compact', rows: [
+        ['触发方式', rr.mode], ['依据模型', 'BM-PUR-01 V1.2 等 3 个已发布模型'], ['对象范围', rr.objs], ['关系实例', rr.rels],
+        ['数据来源', rr.source], ['数据版本', rr.dataVer], ['数据截止', rr.deadline], ['状态', rr.status], ['失败原因', rr.err || '—']
+      ] }) });
+  });
+
   function kgChecks() {
     var c = ENG.graphChecks();
     return '<div class="actions" style="margin-bottom:10px"><span class="btn primary sm" data-krun="JOB-K03">模拟校验</span>' +
@@ -615,7 +665,7 @@
     render: function (p, tab) {
       tab = tab || 'build';
       var g = ENG.currentGraph();
-      var body = tab === 'build' ? kgBuild() : tab === 'nodes' ? kgNodes() : tab === 'rels' ? kgRels() : tab === 'viz' ? kgViz2() : tab === 'checks' ? kgChecks() : kgVerLog();
+      var body = tab === 'prep' ? kgPrep() : tab === 'build' ? kgBuild() : tab === 'nodes' ? kgNodes() : tab === 'rels' ? kgRels() : tab === 'viz' ? kgViz2() : tab === 'checks' ? kgChecks() : kgVerLog();
       return head('知识图谱引擎', '把业务对象、对象关系与指标组织成统一知识网络（当前 ' + g.v + ' · ' + g.status + '）。', [U.tag('三引擎', 'b'), U.tag('三级推进', 'b'), DEMO, SIM],
         '职责：把<b>业务对象、对象关系、指标及指标关系</b>组织成统一的业务知识网络。图谱管理与可视化属于本引擎内部功能，<b>不额外建设重复的独立入口</b>。<br><br>' +
         '<b>关系语义</b>：对象关系 / 指标计算依赖 / 业务关联 / 数学关系 / 影响关系必须分别标注；<b>不得把相关性自动表达为因果关系</b>。<br><br>' +

@@ -135,8 +135,8 @@
   });
 
   /* ============================ 2. 业务对象建模 ============================ */
-  var BO_TABS = [{ id: 'types', label: '对象类型管理' }, { id: 'props', label: '对象属性管理' }, { id: 'sources', label: '数据来源关联' },
-    { id: 'rel', label: '对象关系定义' }, { id: 'validate', label: '建模验证' }, { id: 'build', label: '实际建模' }];
+  /* v0.14：原 6 页签收敛为 3 个（对象类型 / 属性 / 数据来源）；关系定义与建模验证归入「业务模型管理」，实际建模迁入「知识图谱引擎 → 实例准备」 */
+  var BO_TABS = [{ id: 'types', label: '对象类型管理' }, { id: 'props', label: '对象属性管理' }, { id: 'sources', label: '数据来源关联' }];
   /* ---- v0.11：对象管理 = 平台标准对象库 + 我的业务对象（含自定义分组） ---- */
   var BO_F = { sel: 'OBJ-MAT', sub: 'std', dom: '', q: '', ttype: '', group: 'ALL' };
   var BO_HOOKED = false;
@@ -602,27 +602,26 @@
     tabs: BO_TABS,
     render: function (p, tab) {
       tab = tab || 'types';
-      var body = tab === 'types' ? boHub() : tab === 'props' ? boProps() : tab === 'sources' ? boSources()
-        : tab === 'rel' ? boRel() : tab === 'validate' ? boValidate() : boBuild();
-      return head('业务对象建模', '定义平台如何认识企业的业务对象；本页是「对象定义 → 数据映射 → 实际建模」的起点。', [U.tag('业务建模', 'b'), DEMO],
-        '职责：定义平台如何认识企业中的业务对象——对象类型 / 属性 / 数据来源 / <b>对象关系定义</b> / 建模验证 / <b>实际建模</b>。<br><br>' +
+      var body = tab === 'types' ? boHub() : tab === 'props' ? boProps() : boSources();
+      return head('业务对象管理', '定义企业有哪些业务对象、有哪些属性、属性的数据来源是什么。', [U.tag('业务建模', 'b'), DEMO],
+        '职责：<b>对象定义</b>——对象类型（标准模板 + 企业启用 + 自定义）/ 对象属性（标准 + 企业扩展）/ 数据来源关联（复用数据接入与治理的字段映射）。<br><br>' +
         '<b>平台模板 ≠ 企业对象</b>：启用模板只生成「未映射」的企业对象，仍需数据映射与实际建模才会形成实例。<br>' +
-        '<b>对象分组 ≠ 业务分类</b>：材料分类 / 供应商分类与 ABC / XYZ / 卡拉杰克标签不在本页维护。<br>' +
-        '<b>关系不全做成普通对象</b>：BOM / 供货 / 替代保留关系语义；材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。') +
-        U.chain({ kind: 'task', title: '对象建模任务链（当前步高亮，可点击进入）', nodes: [
-          { t: '对象定义', s: '模板启用与分组', ico: '◇', cur: tab === 'types', to: { view: 'bizobj', tab: 'types' } },
+        '<b>对象分组 ≠ 业务分类</b>：分组只影响目录组织；材料 / 供应商分类与 ABC / XYZ / 卡拉杰克标签不在本页维护。<br>' +
+        '<b>职责边界</b>：关系定义与建模验证归入「业务模型管理」；实际建模（实例与关系生成）迁入「知识图谱引擎 → 实例准备」。<br>' +
+        '<b>不重复定义</b>：业务模型只引用本页的对象与属性，不得另建一套对象定义。') +
+        U.chain({ kind: 'task', title: '任务衔接（当前步高亮）', nodes: [
+          { t: '对象类型', s: '标准模板 + 企业启用', ico: '◇', cur: tab === 'types', to: { view: 'bizobj', tab: 'types' } },
           { t: '对象属性', s: '标准 + 企业扩展', ico: '≣', cur: tab === 'props', to: { view: 'bizobj', tab: 'props' } },
           { t: '数据来源', s: '字段来源关联', ico: '⛁', cur: tab === 'sources', to: { view: 'bizobj', tab: 'sources' } },
-          { t: '对象关系', s: '定义与实例', ico: '⇄', cur: tab === 'rel', to: { view: 'bizobj', tab: 'rel' } },
-          { t: '建模验证', s: '校验清单', ico: '✓', cur: tab === 'validate', to: { view: 'bizobj', tab: 'validate' } },
-          { t: '实际建模', s: '形成实例', ico: '⚙', cur: tab === 'build', to: { view: 'bizobj', tab: 'build' } }
-        ], note: '这是<b>任务衔接</b>（接下来可以做什么），不是对象之间的业务关系；<b>验证通过 ≠ 已完成实际建模</b>。' }) +
+          { t: '业务模型管理', s: '组织对象关系', ico: '⛬', to: { view: 'bizmodel', tab: 'catalog' } },
+          { t: '实例准备', s: '原实际建模', ico: '⚙', to: { view: 'kgengine', tab: 'prep' } }
+        ], note: '这是<b>任务衔接</b>，不是对象之间的业务关系；<b>验证通过 ≠ 已完成实例生成</b>。' }) +
         tabs(tab, BO_TABS) + body +
         U.noteList([
-          '衔接：对象与关系定义完成后 → ① 实际建模形成对象实例与<b>关系实例</b>；② 知识图谱引擎把对象、关系、指标组织成图谱；③ 分析模型必须<b>通过图谱</b>获取对象、指标与关系后再分析（见「分析与策略 → 分析模型」）。',
+          '对象定义统一在本页维护；「业务模型管理」只做引用，不重复定义对象与属性。',
           '材料是统一的对象类型，原材料 / 组件 / 替代料不作为互斥类型，而由属性与关系（BOM / 替代）表达。',
-          '建模验证通过不等于已完成实际建模；两者状态必须分开显示。'
-        ], { id: 'nt-bizobj', brief: '口径与说明：建模衔接、对象类型口径、验证与建模的区别' });
+          '数据来源关联复用「数据接入与治理 → 字段映射」的配置，不另建一套字段映射。'
+        ], { id: 'nt-bizobj', brief: '口径与说明：对象定义职责、对象类型口径、字段映射复用' });
     },
     after: function (host, p, tab) {
       tab = tab || 'types';
