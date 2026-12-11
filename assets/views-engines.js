@@ -316,16 +316,21 @@
     var gm = ENG.graphModel();
     var objType = {};
     gm.objNodes.forEach(function (n) { objType[n.type] = (objType[n.type] || 0) + 1; });
-    return U.kpiRow([{ label: '类型层节点', value: gm.totals.typeNodes, sub: '对象类型 6 + 指标 ' + gm.totals.metricNodes },
+    return U.kpiRow([{ label: '类型层节点', value: gm.totals.typeNodes + gm.totals.metricNodes + gm.totals.strategyNodes, sub: '对象类型 ' + gm.totals.typeNodes + ' + 指标 ' + gm.totals.metricNodes + ' + 策略 ' + gm.totals.strategyNodes },
       { label: '实例层对象节点', value: gm.totals.objNodes, sub: '含 ' + Object.keys(objType).length + ' 种实体类型' },
       { label: '类型层边', value: gm.totals.typeEdges, sub: '指标归属 + 指标关系' },
-      { label: '实例层关系', value: gm.totals.objEdges, sub: '由实际建模形成' }]) +
+      { label: '实例层关系', value: gm.totals.objEdges + gm.totals.strategyEdges, sub: '实际建模 ' + gm.totals.objEdges + ' + 策略适用 ' + gm.totals.strategyEdges }]) +
       '<div class="mini-h">类型层 · 业务对象类型</div>' +
       U.table({ head: ['类型节点', '名称', '实例数量'], rows: gm.typeNodes.map(function (n) { return [n.id, n.name, n.inst]; }), note: '对象类型来自「业务对象建模」，图谱只组织不重复定义' }) +
       '<div class="mini-h">类型层 · 指标节点（' + gm.totals.readyMetricNodes + ' / ' + gm.totals.metricNodes + ' 就绪）</div>' +
       U.table({ head: ['指标节点', '名称', '归属对象类型', '单位', '状态'], rows: gm.metricNodes.map(function (n) {
         return [n.id, n.name, n.belong, n.unit, n.ready ? U.statusTag('正常') : U.statusTag('缺失')];
       }), raw: true, note: '未就绪指标<b>不进入图谱</b>：图谱不能凭空生成指标节点（没有真实计算结果的内容标记为缺失）' }) +
+      '<div class="mini-h">策略层 · 共建策略节点（' + gm.totals.strategyNodes + ' 个）</div>' +
+      (gm.strategyNodes.length ? U.table({ head: ['策略节点', '名称', '版本', '策略状态', '验证状态', '生效范围'],
+        rows: gm.strategyNodes.map(function (n) { return [n.id, n.label, n.meta.version, n.meta.status, n.meta.verify, n.meta.objects + ' 个对象']; }),
+        note: '策略节点由「策略共建」形成；策略停用后其「策略 → 适用物料」关系标记「已失效」' })
+        : '<div class="tbl-cap">尚无共建策略资产：在「策略共建」保存并发布策略后，执行「策略节点增量更新」（JOB-K04）即写入图谱（v0.10）。</div>') +
       '<div class="mini-h">实例层 · 实体类型分布</div>' +
       U.table({ head: ['实体类型', '节点数量'], rows: Object.keys(objType).sort(function (a, b) { return objType[b] - objType[a]; }).map(function (k) { return [k, objType[k]]; }) });
   }
@@ -400,7 +405,17 @@
         rows: myMetrics.map(function (m) {
           var v = ENG.metricValue(m.id, code);
           return [m.id, m.name, m.objs.map(function (o) { return ({ sup: '供应商', mat: '材料', sku: 'SKU' })[o]; }).join('/'), v === null ? '—（' + (ENG.metricReady(m.id) ? '该对象无值' : '指标未就绪') + '）' : U.num(v, 2), m.unit, ENG.metricReady(m.id) ? U.statusTag('正常') : U.statusTag('缺失')];
-        }), raw: true, note: '模型只能通过图谱获得这些指标节点及其关系，不能绕过图谱直接读取指标' });
+        }), raw: true, note: '模型只能通过图谱获得这些指标节点及其关系，不能绕过图谱直接读取指标' }) +
+      '<div class="mini-h">适用策略节点（v0.10）</div>' +
+      (function () {
+        var se = ENG.strategyEdges().filter(function (e) { return e.to === code; });
+        var nodes = ENG.strategyNodes();
+        return se.length ? U.table({ head: ['策略节点', '策略名称', '关系', '状态', '来源'], rows: se.map(function (e) {
+          var n = nodes.filter(function (x) { return x.id === e.from; })[0] || { label: '', meta: {} };
+          return [e.from, n.label, e.rel, e.status, e.src];
+        }), note: '共 ' + se.length + ' 个共建策略覆盖该对象；策略停用后关系自动标记「已失效」' })
+          : '<div class="tbl-cap">该对象暂无适用的共建策略（可在「策略共建」中形成并发布）。</div>';
+      })();
   }
   function kgChecks() {
     var c = ENG.graphChecks();

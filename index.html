@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI采购与供应链策略平台 · v0.6（三引擎体系 · 演示数据）</title>
-<link rel="stylesheet" href="assets/theme.css?v=20261211z1">
+<title>AI采购与供应链策略平台 · v0.11（标准对象模板库 + 企业自定义分组 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261211e1">
 </head>
 <body>
 <div class="wrap">
@@ -41,8 +41,10 @@
       <div class="nav-group">
         <div class="nav-glabel">分析与策略（知识应用层）</div>
         <div class="nav-item" data-view="analytics" data-tab="catalog"><span class="nav-ico">◆</span><span class="nav-label">分析模型</span></div>
-        <div class="nav-item" data-view="strategy" data-tab="sys"><span class="nav-ico">◎</span><span class="nav-label">策略体系</span></div>
-        <div class="nav-item" data-view="strategy" data-tab="par"><span class="nav-ico">◎</span><span class="nav-label">策略参数</span></div>
+        <div class="nav-item" data-view="strategylab" data-tab=""><span class="nav-ico">◈</span><span class="nav-label">策略共建 <em>默认</em></span></div>
+        <div class="nav-item" data-view="strategya" data-tab="assets"><span class="nav-ico">◎</span><span class="nav-label">策略资产</span></div>
+        <div class="nav-item" data-view="strategyverify" data-tab=""><span class="nav-ico">◎</span><span class="nav-label">策略验证</span></div>
+        <div class="nav-item" data-view="strategy" data-tab="par"><span class="nav-ico">◎</span><span class="nav-label">业务参数与策略参数</span></div>
         <div class="nav-item" data-view="strategy" data-tab="opt"><span class="nav-ico">◎</span><span class="nav-label">策略优化与审批</span></div>
       </div>
       <div class="nav-group">
@@ -86,21 +88,24 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/mock-data.js?v=20261211z1"></script>
-<script src="assets/models.js?v=20261211z1"></script>
-<script src="assets/biz-data.js?v=20261211z1"></script>
-<script src="assets/engines.js?v=20261211z1"></script>
-<script src="assets/ui-core.js?v=20261211z1"></script>
-<script src="assets/views-ai.js?v=20261211z1"></script>
-<script src="assets/views-model.js?v=20261211z1"></script>
-<script src="assets/views-graph.js?v=20261211z1"></script>
-<script src="assets/views-modeling.js?v=20261211z1"></script>
-<script src="assets/views-engines.js?v=20261211z1"></script>
-<script src="assets/model-lab.js?v=20261211z1"></script>
-<script src="assets/views-profile.js?v=20261211z1"></script>
-<script src="assets/views-strategy.js?v=20261211z1"></script>
-<script src="assets/views-execution.js?v=20261211z1"></script>
-<script src="assets/views-dashboard.js?v=20261211z1"></script>
+<script src="assets/mock-data.js?v=20261211e1"></script>
+<script src="assets/models.js?v=20261211e1"></script>
+<script src="assets/biz-data.js?v=20261211e1"></script>
+<script src="assets/object-templates.js?v=20261211e1"></script>
+<script src="assets/engines.js?v=20261211e1"></script>
+<script src="assets/ui-core.js?v=20261211e1"></script>
+<script src="assets/views-ai.js?v=20261211e1"></script>
+<script src="assets/views-model.js?v=20261211e1"></script>
+<script src="assets/views-graph.js?v=20261211e1"></script>
+<script src="assets/views-modeling.js?v=20261211e1"></script>
+<script src="assets/views-engines.js?v=20261211e1"></script>
+<script src="assets/strategy-lab.js?v=20261211e1"></script>
+<script src="assets/model-lab.js?v=20261211e1"></script>
+<script src="assets/views-profile.js?v=20261211e1"></script>
+<script src="assets/views-strategy.js?v=20261211e1"></script>
+<script src="assets/views-strategy-assets.js?v=20261211e1"></script>
+<script src="assets/views-execution.js?v=20261211e1"></script>
+<script src="assets/views-dashboard.js?v=20261211e1"></script>
 <script>
 (function () {
   'use strict';
@@ -132,6 +137,8 @@
   U.$('#flowInfo').onclick = function () { U.modal({ title: '从业务数据到智能决策与执行闭环', body: U.flowOverview(), width: 'min(720px, 92vw)' }); };
   U.$('#modalClose').onclick = U.closeModal;
   U.$('#modalMask').onclick = U.closeModal;
+  // v0.11：加载本地保存的「对象启用 / 自定义分组 / 扩展属性 / 模板升级」状态
+  try { if (window.OBJTPL && window.OBJTPL.load) window.OBJTPL.load(); } catch (e) { }
   // 首页启动
   U.go(U.state.view, {});
   console.log('[原型自检] 数据源 MOCK：', {

@@ -116,24 +116,211 @@
   /* ============================ 2. 业务对象建模 ============================ */
   var BO_TABS = [{ id: 'types', label: '对象类型管理' }, { id: 'props', label: '对象属性管理' }, { id: 'sources', label: '数据来源关联' },
     { id: 'rel', label: '对象关系定义' }, { id: 'validate', label: '建模验证' }, { id: 'build', label: '实际建模' }];
-  var BO_F = { sel: 'OBJ-MAT' };
-  function boTypes() {
-    return '<div class="grid c3">' + Z.objTypes.map(function (t) {
-      return '<div class="card ' + (BO_F.sel === t.code ? 'accent' : '') + '" data-objtype="' + t.code + '" style="cursor:pointer"><h3>' + U.esc(t.name) + ' <span class="ev-note">' + U.esc(t.code) + '</span></h3>' +
-        '<p class="hint">' + U.esc(t.scope) + '</p>' + U.kpiRow([{ label: '实例数量', value: t.inst }, { label: '来源', value: t.src }]) +
-        '<div class="tbl-cap">用途：' + U.esc(t.used) + '</div>' +
-        '<div class="tbl-cap">建模方式：' + U.esc(t.model) + '</div></div>';
-    }).join('') + '</div>' + '<div class="tbl-cap">点击对象卡片可切换下方「对象属性管理」的目标对象</div>';
+  /* ---- v0.11：对象管理 = 平台标准对象库 + 我的业务对象（含自定义分组） ---- */
+  var BO_F = { sel: 'OBJ-MAT', sub: 'std', dom: '', q: '', ttype: '', group: 'ALL' };
+  var BO_HOOKED = false;
+  function ot() { return global.OBJTPL; }
+  function subTab(cur) {
+    var list = [{ id: 'std', label: '标准对象库' }, { id: 'mine', label: '我的业务对象' }];
+    return '<div class="tabs" style="margin:0">' + list.map(function (t) {
+      return '<span class="tab ' + (t.id === cur ? 'active' : '') + '" data-bohub="sub" data-sub="' + t.id + '">' + U.esc(t.label) + '</span>';
+    }).join('') + '</div>';
+  }
+  function boHub() {
+    var T = ot(); if (!T) return '<div class="tip">模板库未加载（assets/object-templates.js）。</div>';
+    var st = T.stat(), sub = BO_F.sub || 'std';
+    var kpis = U.kpiRow([
+      { label: '平台标准模板', value: st.tplTotal, sub: '核心实体 ' + st.tplByType['核心业务实体'] + ' · 结构关系 ' + st.tplByType['业务结构与关系'] + ' · 事务 ' + st.tplByType['业务事务'] + ' · 计划 ' + st.tplByType['业务计划'] },
+      { label: '企业已启用对象', value: st.enabled, sub: '尚未启用 ' + st.notEnabled + ' 个模板' },
+      { label: '企业自定义分组', value: st.groups, sub: '未分组对象 ' + st.ungrouped + ' 个' },
+      { label: '待升级模板', value: st.newVersion, sub: st.newVersion ? '存在平台新版本（不自动覆盖）' : '均为最新版本' }]);
+    return head('业务对象管理', '选择企业需要管理的业务对象，建立统一业务语义。<b>平台模板 ≠ 企业对象</b>（启用模板后仍需数据映射与实际建模）；<b>对象分组 ≠ 业务分类</b>。', [U.tag('业务建模', 'b'), DEMO]) +
+      '<div class="actions" style="margin-bottom:10px">' + subTab(sub) + '<span style="flex:1"></span>' +
+      '<span class="btn ghost sm" data-bohub="reset">恢复初始演示态</span>' +
+      '<span class="ev-note">操作会写入浏览器本地存储（localStorage），刷新后保留；可随时恢复。</span></div>' +
+      kpis + '<div style="margin-top:14px">' + (sub === 'std' ? boStdLib() : boMyObjs()) + '</div>' +
+      '<div class="tbl-cap">建模状态口径：未映射 / 映射中 / 待建模 / 已建模 / 数据异常 / 依赖未满足（依赖未满足由「依赖对象是否已启用」动态判定）｜对象分类（材料分类、供应商分类）与分析模型标签（ABC / XYZ / 卡拉杰克）<b>不在本次对象管理中维护</b>。</div>';
+  }
+  function chip(v, label, n) {
+    return '<span data-bohub="ttype" data-ttype="' + U.esc(v) + '" class="tag ' + (BO_F.ttype === v ? 'b' : '') + '" style="cursor:pointer">' + U.esc(label) + ' ' + n + '</span>';
+  }
+  function domItem(v, label, n) {
+    return '<div data-bohub="dom" data-dom="' + U.esc(v) + '" style="cursor:pointer;padding:7px 10px;border-radius:8px;margin-bottom:3px;display:flex;justify-content:space-between;font-size:13px;' +
+      (BO_F.dom === v ? 'background:#eef3ff;color:#2558c9;font-weight:600' : 'color:#42506a') + '"><span>' + U.esc(label) + '</span><span style="color:#8b96a9;font-family:monospace">' + n + '</span></div>';
+  }
+  function boStdLib() {
+    var T = ot();
+    var dom = BO_F.dom, q = BO_F.q, tt = BO_F.ttype;
+    var list = T.templates().filter(function (t) {
+      if (dom && t.domain !== dom) return false;
+      if (tt && t.type !== tt) return false;
+      if (q) { var s = (t.name + t.code + t.def + t.scene + t.domain).toLowerCase(); if (s.indexOf(q.toLowerCase()) < 0) return false; }
+      return true;
+    });
+    var dc = T.domainCounts();
+    var total0 = T.templates().length;
+    var left = '<div style="width:186px;flex:0 0 186px"><div class="ev-note" style="margin-bottom:6px">业务领域</div>' +
+      domItem('', '全部领域', total0) + T.domains.map(function (d) { return domItem(d, d, dc[d]); }).join('') + '</div>';
+    var chips = '<div class="filters" style="flex-wrap:wrap">' +
+      '<input id="bo-q" placeholder="搜索对象名称、编码或业务含义" style="flex:1;min-width:240px" value="' + U.esc(q) + '">' +
+      chip('', '全部', total0) + T.types.map(function (x) { return chip(x, x, T.typeCounts()[x]); }).join('') + '</div>';
+    var rows = list.map(function (t) {
+      var en = T.isEnabled(t.code), miss = T.depsMissing(t.code);
+      return [
+        '<span data-bohub="detail" data-tpl="' + t.code + '" style="cursor:pointer;color:#2558c9;font-weight:600">' + U.esc(t.name) + '</span>' + (t.notes ? ' ' + U.tag('结构关系', 'warn') : ''),
+        U.esc(t.code), U.esc(t.type), U.esc(t.domain), t.attrs.length, t.relations.length, 'v' + t.version,
+        en ? U.statusTag(T.objStatus(t.objCode)) : U.tag('未启用'),
+        (miss.length ? '<span class="ev-note">缺 ' + miss.map(function (c) { return U.esc((T.tpl(c) || {}).name || c); }).join(' / ') + '</span>' : '—'),
+        en ? '<span class="tag" style="opacity:.65">已启用</span>' : '<span class="btn primary sm" data-bohub="enable" data-tpl="' + t.code + '">启用</span>'
+      ];
+    });
+    return '<div style="display:flex;gap:16px;align-items:flex-start">' + left + '<div style="flex:1;min-width:0">' + chips +
+      U.table({ head: ['对象名称', '对象编码', '模板类型', '业务领域', '标准属性', '标准关系', '模板版本', '启用状态', '依赖未启用', '操作'], rows: rows, raw: true,
+        note: '共 ' + T.tplTotal + ' 个平台标准模板｜当前筛选 ' + list.length + ' 个｜点击对象名称查看模板详情（标准属性 / 标准关系 / 依赖对象 / 版本变更）' }) +
+      (list.length ? '' : '<div class="tip">未找到匹配的对象模板，请调整搜索关键字或筛选条件。</div>') + '</div></div>';
+  }
+  function gnav(key, gid, label, n, mgmt) {
+    var active = (BO_F.group || 'ALL') === key;
+    return '<div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">' +
+      '<div data-bohub="gsel" data-key="' + key + '"' + (gid !== null ? ' data-dropgid="' + gid + '"' : '') +
+      ' style="flex:1;cursor:pointer;padding:7px 10px;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;' +
+      (active ? 'background:#eef3ff;color:#2558c9;font-weight:600' : 'color:#42506a') + '"><span>' + label + '</span><span style="color:#8b96a9;font-family:monospace">' + n + '</span></div>' +
+      (mgmt ? '<span data-bohub="gup" data-gid="' + gid + '" title="上移" style="cursor:pointer;color:#9aa5b8">↑</span>' +
+        '<span data-bohub="gdown" data-gid="' + gid + '" title="下移" style="cursor:pointer;color:#9aa5b8">↓</span>' +
+        '<span data-bohub="grename" data-gid="' + gid + '" title="重命名" style="cursor:pointer;color:#9aa5b8">✎</span>' +
+        '<span data-bohub="gdel" data-gid="' + gid + '" title="删除分组（不删除对象）" style="cursor:pointer;color:#d08787">✕</span>' : '') + '</div>';
+  }
+  function objCard(o) {
+    var T = ot(), status = T.objStatus(o.code);
+    var grp = o.group && T.group(o.group) ? T.group(o.group).name : '未分组';
+    var menu = '<div data-menu="' + o.code + '" style="display:none;position:absolute;right:0;top:26px;background:#fff;border:1px solid #e6ebf3;border-radius:9px;box-shadow:0 10px 28px rgba(20,40,80,.13);z-index:9;min-width:158px;padding:5px">' +
+      '<span data-bohub="detail" data-tpl="' + o.tpl + '" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px">查看对象定义</span>' +
+      '<span data-bohub="objdetail" data-obj="' + o.code + '" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px">查看对象详情</span>' +
+      '<span data-bohub="props" data-obj="' + o.code + '" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px">管理属性</span>' +
+      '<span data-bohub="rels" data-obj="' + o.code + '" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px">管理关系</span>' +
+      '<div style="border-top:1px dashed #e6ebf3;margin:4px 0"></div><div class="ev-note" style="padding:2px 10px">移动到…</div>' +
+      T.groups().map(function (g) { return '<span data-bohub="move" data-obj="' + o.code + '" data-gid="' + g.id + '" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px">' + U.esc(g.name) + '</span>'; }).join('') +
+      (o.group ? '<span data-bohub="move" data-obj="' + o.code + '" data-gid="" style="cursor:pointer;padding:5px 10px;display:block;font-size:12.5px;color:#8b96a9">移出到未分组</span>' : '') + '</div>';
+    return '<div class="card" draggable="true" data-dragobj="' + o.code + '" style="cursor:grab;padding:14px;margin:0">' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">' +
+      '<div><div style="font-weight:700;font-size:14px">' + U.esc(o.name) + (o.ext ? ' ' + U.tag('企业扩展', 'b') : '') + '</div>' +
+      '<div class="ev-note" style="margin-top:2px">' + U.esc(o.code) + ' · 来自模板 ' + U.esc(o.tpl) + ' ' + U.esc(o.tplVersion) + '</div></div>' +
+      '<div style="position:relative"><span class="btn sm ghost" data-bohub="menu" data-obj="' + o.code + '">更多 ⋯</span>' + menu + '</div></div>' +
+      U.kpiRow([{ label: '实例数量', value: o.inst ? U.num(o.inst, 0) : '暂无实例', raw: true }, { label: '建模状态', value: U.statusTag(status), raw: true }]) +
+      '<div class="tbl-cap" style="margin-top:6px">数据来源：' + U.esc(o.src) + '｜分组：' + U.esc(grp) + (T.upgradeAvailable(o.code) ? '｜<b style="color:#c07a1a">有新版本</b>' : '') + '</div></div>';
+  }
+  function boMyObjs() {
+    var T = ot();
+    var key = BO_F.group || 'ALL';
+    var gs = T.groups();
+    var nav = '<div style="width:228px;flex:0 0 228px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+      '<b style="font-size:13px">我的分组</b><span class="btn primary sm" data-bohub="gnew">新建分组</span></div>' +
+      gnav('ALL', null, '全部对象', T.enabledCount()) +
+      gs.map(function (g) { return gnav(g.id, g.id, (g.icon || '◇') + ' ' + U.esc(g.name), T.groupCount(g.id), true); }).join('') +
+      gnav('UNG', '', '未分组', T.objectsIn('').length) + '</div>';
+    var objs = key === 'ALL' ? T.tenant() : key === 'UNG' ? T.objectsIn('') : T.objectsIn(key);
+    var title = key === 'ALL' ? '全部业务对象' : key === 'UNG' ? '未分组' : (T.group(key) ? T.group(key).name : '未分组');
+    var up = T.newVersionList();
+    var cards = objs.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px">' + objs.map(objCard).join('') + '</div>'
+      : '<div class="tip">该分组下暂无对象。可从「标准对象库」启用对象，或拖拽其他分组的对象到此分组。</div>';
+    return '<div style="display:flex;gap:16px;align-items:flex-start">' + nav + '<div style="flex:1;min-width:0">' +
+      '<div class="actions" style="margin-bottom:10px"><b style="font-size:14px">' + U.esc(title) + '</b><span class="ev-note">共 ' + objs.length + ' 个对象</span>' +
+      '<span style="flex:1"></span><span class="btn ghost sm" data-bohub="sub" data-sub="std">去标准对象库添加</span></div>' +
+      (up.length ? '<div class="tip" style="margin-bottom:10px">存在平台模板新版本：' + up.map(function (o) { return U.esc(o.name) + '（v' + o.tplVersion + ' → v' + T.versionState(o.code).latest + '）'; }).join('、') + '，企业确认后才应用，<b>不会自动覆盖</b>（企业扩展属性不受影响）。</div>' : '') +
+      cards + '<div class="tbl-cap">提示：按住对象卡片可拖拽到左侧分组完成移动（松开后分组计数与列表立即更新）；也可用卡片右上角「更多 → 移动到…」完成同样操作。删除分组不会删除对象，对象会回到「未分组」。</div></div></div>';
+  }
+  function boStdDetail(code) {
+    var T = ot(), t = T.tpl(code); if (!t) return;
+    var en = T.isEnabled(code), miss = T.depsMissing(code);
+    var at = U.table({ head: ['标准属性', '编码', '数据类型', '必填', '引入版本', '允许企业扩展', '业务说明'], cls: 'compact',
+      rows: t.attrs.map(function (a) { return [a.name, a.code, a.type, a.required ? '是' : '否', 'v' + a.ver, a.ext ? '是' : '否', a.desc]; }) });
+    var rel = U.table({ head: ['标准关系', '编码', '起点 → 终点', '说明'], cls: 'compact',
+      rows: t.relations.map(function (r) { return [r.name, r.code, r.from + ' → ' + r.to, r.desc]; }) });
+    var ch = T.changes(code);
+    var chHtml = ch.length ? ch.map(function (c) {
+      return '<div class="mini-h">v' + c.from + ' → v' + c.to + '（' + c.at + ' · ' + c.type + '）</div>' +
+        U.table({ head: ['变更', '对象', '编码', '名称', '说明'], cls: 'compact', rows: c.items.map(function (i) { return [i.kind, i.target, i.code, i.name, i.note]; }) }) +
+        '<div class="tbl-cap">' + U.esc(c.note) + '</div>';
+    }).join('') : '<div class="tbl-cap">该模板暂无版本变更记录。</div>';
+    var deps = (t.deps || []).length ? t.deps.map(function (d) { var dt = T.tpl(d), on = T.isEnabled(d); return U.esc((dt || {}).name || d) + '（' + (on ? '已启用' : '未启用') + '）'; }).join('、') : '无（基础对象）';
+    var act = en
+      ? '<span class="tag">该模板已启用为企业对象 ' + U.esc(t.objCode) + '</span> <span class="btn sm ghost" data-bohub="objdetail" data-obj="' + t.objCode + '">查看企业对象</span>'
+      : '<span class="btn primary sm" data-bohub="enable" data-tpl="' + code + '">启用对象</span>' + (miss.length ? ' <span class="ev-note">启用时将提示同时启用依赖对象</span>' : '');
+    U.drawer({
+      title: '标准对象模板 · ' + t.name, tag: U.tag(t.code, 'b'),
+      body: U.table({ head: ['项', '内容'], cls: 'compact', rows: [
+        ['模板编码', t.code], ['模板名称', t.name], ['模板类型', t.type], ['所属业务领域', t.domain],
+        ['业务定义', t.def], ['使用场景', t.scene], ['推荐业务主键', t.pk], ['标准唯一标识', t.uid],
+        ['依赖对象', deps], ['推荐数据来源', t.sources], ['模板版本', 'v' + t.version], ['模板状态', t.status]
+      ] }) +
+      '<div class="mini-h">标准属性（' + t.attrs.length + '）</div>' + at +
+      '<div class="mini-h">标准关系（' + t.relations.length + '）</div>' + rel +
+      (t.notes ? '<div class="tip">' + U.esc(t.notes) + '</div>' : '') +
+      '<div class="mini-h">模板版本与变更</div>' + chHtml +
+      '<div class="actions" style="margin-top:12px">' + act + '</div>'
+    });
+  }
+  function boObjDetail(code) {
+    var T = ot(), o = T.obj(code); if (!o) return;
+    var status = T.objStatus(o.code), std = T.stdAttrs(code), ext = T.customAttrs(code);
+    var vs = T.versionState(code), deps = (T.tpl(o.tpl) || {}).deps || [];
+    var miss = T.depsMissing(o.tpl);
+    var depHtml = deps.length ? deps.map(function (d) { var on = T.isEnabled(d); return U.esc((T.tpl(d) || {}).name || d) + '（' + (on ? '已启用' : '未启用') + '）'; }).join('、') : '无';
+    var tail = status === '已建模' ? '已建模：已形成实际对象实例（' + U.num(o.inst, 0) + ' 条，演示值）。'
+      : status === '数据异常' ? '数据异常：请查看异常明细并处理数据接入 / 映射问题。'
+        : status === '待建模' ? '待建模：数据映射已完成，请在「实际建模」中生成对象实例。'
+          : status === '映射中' ? '映射中：正在配置数据源与字段映射。'
+            : status === '未映射' ? '未映射：请先配置数据来源与字段映射。'
+              : '依赖未满足：请先启用依赖对象。';
+    var tailBtn = status === '依赖未满足' && miss.length
+      ? '<span class="btn primary sm" data-bohub="enable" data-tpl="' + miss[0] + '">启用依赖对象：' + U.esc((T.tpl(miss[0]) || {}).name || miss[0]) + '</span>'
+      : status === '数据异常' ? '<span class="btn ghost sm" data-bohub="props" data-obj="' + code + '">查看异常（演示）</span>'
+        : status === '已建模' ? '<span class="btn sm ghost" data-bohub="props" data-obj="' + code + '">查看实例（演示）</span>'
+          : '<span class="btn sm ghost" data-bohub="props" data-obj="' + code + '">配置数据映射（演示）</span>';
+    U.drawer({
+      title: '企业业务对象 · ' + o.name, tag: U.tag(o.code, 'b'),
+      body: U.table({ head: ['项', '内容'], cls: 'compact', rows: [
+        ['对象名称', o.name + (o.ext ? '（含企业扩展）' : '')], ['对象编码', o.code], ['来自模板', o.tpl + '（' + (T.tpl(o.tpl) || {}).type + '）'],
+        ['当前分组', o.group ? T.groupName(o.group) : '未分组'], ['模板版本（企业基线）', 'v' + o.tplVersion + (vs.hasNew ? '（平台已发布 v' + vs.latest + '，待确认）' : '（最新）')],
+        ['启用时间', o.enabledAt], ['建模状态', U.statusTag(status)], ['实例数量', o.inst ? U.num(o.inst, 0) : '暂无实例'],
+        ['数据来源', o.src], ['最后更新时间', o.updatedAt], ['数据质量', o.quality], ['依赖对象状态', depHtml]
+      ] }) +
+      '<div class="mini-h">定义情况</div>' + U.kpiRow([
+        { label: '平台标准属性', value: std.length }, { label: '企业扩展属性', value: ext.length },
+        { label: '平台标准关系', value: T.stdRels(code).length }, { label: '企业扩展关系', value: T.customRels(code).length }]) +
+      '<div class="actions" style="margin-top:12px">' +
+      '<span class="btn ghost sm" data-bohub="props" data-obj="' + code + '">管理属性</span>' +
+      '<span class="btn ghost sm" data-bohub="rels" data-obj="' + code + '">管理关系</span>' +
+      (vs.hasNew ? '<span class="btn primary sm" data-bohub="upgrade" data-obj="' + code + '">查看模板新版本</span>' : '') +
+      tailBtn + '</div>' +
+      '<div class="tbl-cap">' + U.esc(tail) + '对象模板启用 ≠ 数据已接入：实例必须由数据映射与实际建模形成。</div>'
+    });
   }
   function boProps() {
     var t = Z.objTypes.filter(function (x) { return x.code === BO_F.sel; })[0] || Z.objTypes[0];
-    var props = Z.props[t.code] || [];
-    return U.kpiRow([{ label: '对象', value: t.name + '（' + t.code + '）' }, { label: '属性数', value: props.length, sub: '启用 ' + props.filter(function (p) { return p[6] === '启用'; }).length + ' · 未启用 ' + props.filter(function (p) { return p[6] !== '启用'; }).length },
-      { label: '实例数量', value: t.inst }, { label: '必填属性', value: props.filter(function (p) { return p[5] === '是'; }).length }]) +
-      U.table({ head: ['属性名称', '属性编码', '数据类型', '业务含义', '数据来源', '必填', '是否启用'],
-        rows: props.map(function (p) { return [p[0], p[1], p[2], p[3], p[4], p[5], p[6]]; }),
-        rowAttr: function (r) { return 'data-prop="' + BO_F.sel + '|' + r[1] + '"'; }, clickCol: 0,
-        note: '属性定义不等于复制 SAP 表结构：这里是「平台如何认识该业务对象」的语义定义｜点击行查看数据来源关联' });
+    var T = ot();
+    var o = T.obj(t.code);
+    var opts = T.tenant().map(function (x) { return '<option value="' + x.code + '"' + (x.code === t.code ? ' selected' : '') + '>' + U.esc(x.name + '（' + x.code + '）') + '</option>'; }).join('');
+    var bar = '<div class="filters" style="margin-bottom:10px"><label class="ob-k">业务对象</label><select id="bo-psel">' + opts + '</select>' +
+      (o ? '<span class="ev-note">来自模板 ' + U.esc(o.tpl) + ' v' + U.esc(o.tplVersion) + '｜模板类型 ' + U.esc((T.tpl(o.tpl) || {}).type) + '</span>' : '') +
+      '<span style="flex:1"></span><span class="btn primary sm" data-bohub="addattr" data-obj="' + t.code + '">新增企业扩展属性</span></div>';
+    if (!o) return bar + '<div class="tip">该对象尚未启用为企业业务对象，请先在「对象类型管理 → 标准对象库」中启用对应模板。</div>';
+    var std = T.stdAttrs(t.code), all = T.allStdAttrs(t.code), ext = T.customAttrs(t.code);
+    var pending = all.length - std.length;
+    var kpis = U.kpiRow([
+      { label: '平台标准属性', value: std.length, sub: '只读（企业不可修改）' + (pending ? '；另有 ' + pending + ' 项待确认' : '') },
+      { label: '企业扩展属性', value: ext.length, sub: '可新增 / 编辑 / 停用' },
+      { label: '属性合计', value: std.length + ext.length },
+      { label: '实例数量', value: o.inst ? U.num(o.inst, 0) : '暂无实例', raw: true }]);
+    var rows = std.map(function (a) { return [a.name, a.code, a.type, a.required ? '是' : '否', U.tag('平台标准', 'b'), a.desc, '只读']; })
+      .concat(ext.map(function (a) { return [a.name, a.code, a.type, a.required ? '是' : '否', U.tag('企业扩展', 'warn'), a.desc,
+        '<span class="btn sm ghost" data-bohub="attrtoggle" data-obj="' + t.code + '" data-aid="' + a.id + '">' + (a.status === '启用' ? '停用' : '启用') + '</span>']; }));
+    return bar + kpis + '<div style="margin-top:12px">' +
+      U.table({ head: ['属性名称', '属性编码', '数据类型', '必填', '来源分类', '业务含义 / 说明', '操作'], rows: rows, raw: true,
+        rowAttr: function (r, ri) { return ri < std.length ? 'data-prop="' + t.code + '|' + r[1] + '"' : ''; }, clickCol: 0,
+        note: '平台标准属性由平台模板维护、只读；企业扩展属性独立存储，平台升级不会删除。共 ' + rows.length + ' 项（标准 ' + std.length + ' + 扩展 ' + ext.length + '）' }) + '</div>' +
+      (pending ? '<div class="tip">平台模板新版本新增了 ' + pending + ' 项标准属性，企业尚未确认应用（在「对象类型管理 → 我的业务对象」中处理）。</div>' : '') +
+      '<div class="tbl-cap">属性定义不等于复制 SAP 表结构：这里是「平台如何认识该业务对象」的语义定义｜点击平台标准属性行可查看数据来源关联。</div>';
   }
   function boSources() {
     var rows = [];
@@ -146,17 +333,36 @@
       rows: rows, note: '共 ' + rows.length + ' 项属性来源关联（含 1 项未接入）｜用于追溯「一个业务属性的数据来自哪里」' });
   }
   function boRel() {
+    var T = ot();
     var rs = ENG.relStats();
     var inst = [];
     rs.forEach(function (r) { ENG.relInstances(r.id, 3).forEach(function (e) { inst.push([r.id + ' ' + r.name, e.from, e.rel, e.to, e.srcType, e.status, e.basis || e.src]); }); });
+    var crels = (T && T.state().crels) ? T.state().crels.slice() : [];
+    var depWarn = [];
+    crels.forEach(function (r) {
+      var miss = [];
+      if (!T.obj(r.source)) miss.push(r.source);
+      if (!T.obj(r.target)) miss.push(r.target);
+      if (miss.length) depWarn.push(r.name + '（依赖对象未启用：' + miss.join(' / ') + '）');
+    });
     return '<div class="tip" style="margin-bottom:10px">必须区分 <b>关系定义</b>（建模阶段维护：允许存在什么样的关系）与 <b>关系实例</b>（现实业务数据中实际存在的关系）。' +
-      '关系定义在<b>业务建模</b>阶段维护；关系实例由<b>实际建模</b>与数据接入形成；知识图谱引擎负责把真实关系实例组织为可查询的图谱。</div>' +
-      U.table({ head: ['关系定义', '起点 → 终点', '方向', '适用范围', '关系属性', '约束', '图谱实际实例', '来源类型', '操作'],
+      '关系定义在<b>业务建模</b>阶段维护；关系实例由<b>实际建模</b>与数据接入形成；知识图谱引擎负责把真实关系实例组织为可查询的图谱。' +
+      '<b>BOM / 供货 / 替代等结构关系保留「关系语义」</b>，不简单化为一对多字段。</div>' +
+      U.table({ head: ['关系定义', '起点 → 终点', '方向', '适用范围', '关系属性', '约束', '图谱实际实例', '来源分类', '来源类型', '操作'],
         rows: rs.map(function (r) {
           return [r.id + ' ' + r.name, r.from + ' → ' + r.to, r.dir, r.scope, r.props, r.constraint, r.graph,
-            r.srcKind, '<span class="btn sm ghost" data-brelrun="' + r.id + '">实例明细</span>'];
+            U.tag('平台标准', 'b'), r.srcKind, '<span class="btn sm ghost" data-brelrun="' + r.id + '">实例明细</span>'];
         }), raw: true,
-        note: '共 ' + rs.length + ' 条关系定义｜实例数以图谱实际边数为准；不一致处见「知识图谱引擎 → 关系定义与实例」' }) +
+        note: '共 ' + rs.length + ' 条平台标准关系定义（模板预置）｜实例数以图谱实际边数为准；不一致处见「知识图谱引擎 → 关系定义与实例」' }) +
+      '<div class="mini-h">企业扩展关系（' + crels.length + ' 条）</div>' +
+      (crels.length ? U.table({ head: ['关系编码', '关系名称', '起点 → 终点', '说明', '状态'],
+        rows: crels.map(function (r) {
+          var s = T.obj(r.source), t2 = T.obj(r.target);
+          return [r.code, r.name, (s ? s.name : r.source) + ' → ' + (t2 ? t2.name : r.target), r.desc, r.status];
+        }),
+        note: '企业扩展关系由企业自行维护，独立于平台模板，模板升级不会删除；仅关联企业已启用对象' })
+        : '<div class="tip">暂无企业扩展关系。</div>') +
+      (depWarn.length ? '<div class="tip">依赖未满足：' + U.esc(depWarn.join('；')) + '</div>' : '') +
       '<div class="mini-h">关系实例抽样（每类前 3 条）</div>' +
       U.table({ head: ['关系定义', '起点', '关系', '终点', '来源类型', '状态', '业务依据'], rows: inst,
         note: '关系实例带来源类型、适用范围、有效期、状态与业务依据；AI 推测关系标「待确认」，不得与已确认事实混用' });
@@ -190,12 +396,190 @@
         note: '校验不通过项不影响其他对象使用；未启用属性会在分析结论中按「依据不足」处理' });
   }
 
+  /* ---- v0.11：对象管理交互（document 级委托；同时覆盖 view / drawer / modal 三处容器） ---- */
+  function doMove(code, gid) {
+    var T = ot();
+    var target = gid === 'UNG' ? '' : gid;
+    var res = T.moveObject(code, target);
+    if (res.err) { U.toast('移动失败：' + res.err); return; }
+    U.toast('已移动「' + T.obj(code).name + '」→ ' + res.groupName + '（演示）');
+    U.paintView();
+  }
+  function doEnable(tplCode, withDeps) {
+    var T = ot();
+    var res = T.enable(tplCode, { withDeps: withDeps });
+    if (res.err) { U.toast(res.err); return; }
+    if (res.needConfirm) {
+      var t = T.tpl(tplCode);
+      U.modal({ title: '启用对象 · ' + t.name, width: 'min(560px, 92vw)', body:
+        '<div class="tip">' + U.esc(t.def) + '</div>' +
+        '<div class="tbl-cap" style="margin-top:8px">该对象依赖：<b>' + U.esc(res.deps.join('、')) + '</b>，当前尚未启用。可同时启用依赖对象；若暂不启用，对象将显示「依赖未满足」，不能视为已完成建模。</div>' +
+        '<div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="enable" data-tpl="' + tplCode + '" data-withdeps="1">同时启用依赖对象</span>' +
+        '<span class="btn ghost sm" data-bohub="enable" data-tpl="' + tplCode + '" data-withdeps="0">暂不启用</span></div>' });
+      return;
+    }
+    U.closeModal();
+    U.toast('已启用「' + (res.ok || {}).name + '」→ 进入「我的业务对象」（' + (res.depsEnabled && res.depsEnabled.length ? '同时启用依赖：' + res.depsEnabled.join('、') : '未启用新依赖对象') + '）');
+    U.paintView();
+  }
+  function groupNew() {
+    U.modal({ title: '新建分组', width: 'min(480px, 92vw)', body:
+      '<div class="filters" style="flex-direction:column;align-items:stretch;gap:8px">' +
+      '<label class="ob-k">分组名称（必填）</label><input id="g-name" placeholder="例如：重点保障物料">' +
+      '<label class="ob-k">分组说明（选填）</label><input id="g-desc" placeholder="用于说明该分组的用途">' +
+      '<label class="ob-k">分组图标（可选）</label><input id="g-icon" placeholder="◇" style="width:90px">' +
+      '</div><div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="gnewok">创建分组</span><span class="btn ghost sm" data-bohub="cancel">取消</span></div>' });
+    setTimeout(function () { var e = U.$('#g-name'); if (e) e.focus(); }, 0);
+  }
+  function groupRename(gid) {
+    var T = ot(), g = T.group(gid); if (!g) return;
+    U.modal({ title: '重命名分组', width: 'min(480px, 92vw)', body:
+      '<div class="filters" style="flex-direction:column;align-items:stretch;gap:8px"><label class="ob-k">分组名称</label>' +
+      '<input id="gr-name" value="' + U.esc(g.name) + '"></div>' +
+      '<div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="grenameok" data-gid="' + gid + '">保存</span><span class="btn ghost sm" data-bohub="cancel">取消</span></div>' });
+    setTimeout(function () { var e = U.$('#gr-name'); if (e) { e.focus(); e.select(); } }, 0);
+  }
+  function groupDel(gid) {
+    var T = ot(), g = T.group(gid); if (!g) return;
+    U.modal({ title: '删除分组 · ' + g.name, width: 'min(520px, 92vw)', body:
+      '<div class="tip">分组「' + U.esc(g.name) + '」下有 <b>' + T.groupCount(gid) + '</b> 个对象。删除分组<b>不会删除对象</b>，这些对象将移动到「未分组」。</div>' +
+      '<div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="gdelok" data-gid="' + gid + '">确认删除分组</span><span class="btn ghost sm" data-bohub="cancel">取消</span></div>' });
+  }
+  function addAttr(code) {
+    var T = ot(), o = T.obj(code); if (!o) { U.toast('请先启用该业务对象'); return; }
+    U.modal({ title: '新增企业扩展属性 · ' + o.name, width: 'min(560px, 92vw)', body:
+      '<div class="filters" style="flex-direction:column;align-items:stretch;gap:8px">' +
+      '<label class="ob-k">属性名称（必填）</label><input id="ca-name" placeholder="例如：是否关键物料">' +
+      '<label class="ob-k">属性编码（选填，默认自动生成）</label><input id="ca-code" placeholder="例如：key_material">' +
+      '<label class="ob-k">数据类型</label><select id="ca-type"><option>字符</option><option>枚举</option><option>数量</option><option>布尔</option><option>比率</option><option>金额</option></select>' +
+      '<label class="ob-k">是否必填</label><select id="ca-req"><option value="0">否</option><option value="1">是</option></select>' +
+      '<label class="ob-k">业务说明</label><input id="ca-desc" placeholder="该扩展属性的业务含义">' +
+      '</div><div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="addattrok" data-obj="' + code + '">创建扩展属性</span><span class="btn ghost sm" data-bohub="cancel">取消</span></div>' });
+    setTimeout(function () { var e = U.$('#ca-name'); if (e) e.focus(); }, 0);
+  }
+  function upgradeView(code) {
+    var T = ot(), o = T.obj(code); if (!o) return;
+    var vs = T.versionState(code);
+    if (!vs.hasNew) { U.toast('当前已是最新模板版本'); return; }
+    var ch = vs.changes[0] || { items: [] };
+    U.drawer({ title: '模板版本变更 · ' + o.name, tag: U.tag(o.tpl + ' v' + vs.current + ' → v' + vs.latest, 'warn'),
+      body: '<div class="tip">平台发布新版本后<b>不会自动覆盖</b>企业当前定义。企业确认后才应用升级；<b>企业扩展属性不会被删除</b>。</div>' +
+        U.table({ head: ['变更', '对象', '编码', '名称', '说明'], cls: 'compact',
+          rows: ch.items.map(function (i) { return [i.kind, i.target, i.code, i.name, i.note]; }) }) +
+        '<div class="tbl-cap">' + U.esc(ch.note || '') + '</div>' +
+        '<div class="tbl-cap">企业当前标准属性 ' + T.stdAttrs(code).length + ' 项；升级后 ' + T.allStdAttrs(code).length + ' 项；企业扩展属性 ' + T.customAttrs(code).length + ' 项（保持不变）。</div>' +
+        '<div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="upapply" data-obj="' + code + '">确认应用升级</span>' +
+        '<span class="btn ghost sm" data-bohub="cancel">暂不升级</span></div>' });
+  }
+  function doUpgrade(code) {
+    var T = ot();
+    var res = T.applyUpgrade(code, true);
+    if (res.err) { U.toast(res.err); return; }
+    U.closeDrawer();
+    U.toast('已应用模板升级：v' + res.from + ' → v' + res.to + '；企业扩展属性 ' + res.extKept + ' 项保持不变');
+    U.paintView();
+  }
+  function doReset() {
+    U.modal({ title: '恢复初始演示态', width: 'min(520px, 92vw)', body:
+      '<div class="tip">将清除浏览器本地保存的「对象启用 / 自定义分组 / 企业扩展属性 / 模板升级」操作，恢复到平台初始演示状态。<b>不会</b>影响其他页面与既有数据。</div>' +
+      '<div class="actions" style="margin-top:12px"><span class="btn primary sm" data-bohub="resetok">确认恢复</span><span class="btn ghost sm" data-bohub="cancel">取消</span></div>' });
+  }
+  function boHook() {
+    if (BO_HOOKED) return; BO_HOOKED = true;
+    function closeMenus() { U.$$('[data-menu]').forEach(function (m) { m.style.display = 'none'; }); }
+    function inAny(el) {
+      var v = U.$('#view'), d = U.$('#drawerBody'), m = U.$('#modalBody');
+      return (v && v.contains(el)) || (d && d.contains(el)) || (m && m.contains(el));
+    }
+    document.addEventListener('click', function (e) {
+      var el = e.target.closest ? e.target.closest('[data-bohub]') : null;
+      if (!el || !inAny(el)) { closeMenus(); return; }
+      var T = ot(), act = el.dataset.bohub;
+      closeMenus();
+      switch (act) {
+        case 'sub': BO_F.sub = el.dataset.sub; U.paintView(); break;
+        case 'dom': BO_F.dom = el.dataset.dom; U.paintView(); break;
+        case 'ttype': BO_F.ttype = BO_F.ttype === el.dataset.ttype ? '' : el.dataset.ttype; U.paintView(); break;
+        case 'gsel': BO_F.group = el.dataset.key; U.paintView(); break;
+        case 'menu': var m = U.$('[data-menu="' + el.dataset.obj + '"]'); if (m) m.style.display = m.style.display === 'block' ? 'none' : 'block'; break;
+        case 'move': doMove(el.dataset.obj, el.dataset.gid); break;
+        case 'detail': boStdDetail(el.dataset.tpl); break;
+        case 'objdetail': boObjDetail(el.dataset.obj); break;
+        case 'props': BO_F.sel = el.dataset.obj; U.closeDrawer(); U.closeModal(); U.go('bizobj', { tab: 'props' }); break;
+        case 'rels': BO_F.sel = el.dataset.obj; U.closeDrawer(); U.closeModal(); U.go('bizobj', { tab: 'rel' }); break;
+        case 'enable':
+          if (el.dataset.withdeps === '0') { U.closeModal(); U.toast('已暂不启用（该对象将显示「依赖未满足」）'); break; }
+          doEnable(el.dataset.tpl, el.dataset.withdeps === '1'); break;
+        case 'gnew': groupNew(); break;
+        case 'gnewok':
+          var r1 = T.createGroup(U.$('#g-name') ? U.$('#g-name').value : '', U.$('#g-desc') ? U.$('#g-desc').value : '', U.$('#g-icon') ? U.$('#g-icon').value : '');
+          if (r1.err) { U.toast(r1.err); break; }
+          U.closeModal(); U.toast('已创建分组「' + r1.ok.name + '」'); U.paintView(); break;
+        case 'grename': groupRename(el.dataset.gid); break;
+        case 'grenameok':
+          var r2 = T.renameGroup(el.dataset.gid, U.$('#gr-name') ? U.$('#gr-name').value : '');
+          if (r2.err) { U.toast(r2.err); break; }
+          U.closeModal(); U.toast('已重命名分组为「' + r2.ok.name + '」'); U.paintView(); break;
+        case 'gdel': groupDel(el.dataset.gid); break;
+        case 'gdelok':
+          var r3 = T.removeGroup(el.dataset.gid);
+          if (r3.err) { U.toast(r3.err); break; }
+          U.closeModal(); U.toast('已删除分组，' + r3.moved + ' 个对象移入「未分组」（未删除对象）'); U.paintView(); break;
+        case 'gup': case 'gdown':
+          var r4 = T.moveGroup(el.dataset.gid, act === 'gup' ? 'up' : 'down');
+          if (r4.err) { U.toast(r4.err); break; }
+          U.toast('分组顺序已调整：' + r4.order.join(' → ')); U.paintView(); break;
+        case 'addattr': addAttr(el.dataset.obj); break;
+        case 'addattrok':
+          var r5 = T.addCustomAttr(el.dataset.obj, {
+            name: U.$('#ca-name') ? U.$('#ca-name').value : '', code: U.$('#ca-code') ? U.$('#ca-code').value : '',
+            type: U.$('#ca-type') ? U.$('#ca-type').value : '字符', required: U.$('#ca-req') && U.$('#ca-req').value === '1',
+            desc: U.$('#ca-desc') ? U.$('#ca-desc').value : ''
+          });
+          if (r5.err) { U.toast(r5.err); break; }
+          U.closeModal(); U.toast('已新增企业扩展属性「' + r5.ok.name + '」（独立于平台标准属性）'); U.paintView(); break;
+        case 'attrtoggle':
+          var T2 = ot(), cur = (T2.customAttrs(el.dataset.obj).filter(function (a) { return a.id === el.dataset.aid; })[0] || {}).status;
+          T2.setCustomAttrStatus(el.dataset.obj, el.dataset.aid, cur === '启用' ? '停用' : '启用');
+          U.toast('已' + (cur === '启用' ? '停用' : '启用') + '该企业扩展属性'); U.paintView(); break;
+        case 'upgrade': upgradeView(el.dataset.obj); break;
+        case 'upapply': doUpgrade(el.dataset.obj); break;
+        case 'reset': doReset(); break;
+        case 'resetok': T.restore(); U.closeModal(); U.toast('已恢复初始演示态（对象启用 / 分组 / 扩展属性 / 模板升级）'); U.paintView(); break;
+        case 'cancel': U.closeModal(); U.closeDrawer(); break;
+      }
+    });
+    document.addEventListener('dragstart', function (e) {
+      var el = e.target.closest ? e.target.closest('[data-dragobj]') : null; if (!el) return;
+      try { e.dataTransfer.setData('text/plain', el.dataset.dragobj); e.dataTransfer.effectAllowed = 'move'; } catch (x) { }
+      el.style.opacity = '.45';
+    });
+    document.addEventListener('dragend', function (e) {
+      var el = e.target.closest ? e.target.closest('[data-dragobj]') : null; if (el) el.style.opacity = '';
+      U.$$('[data-dropgid]').forEach(function (d) { d.style.outline = ''; });
+    });
+    document.addEventListener('dragover', function (e) {
+      var d = e.target.closest ? e.target.closest('[data-dropgid]') : null; if (!d) return;
+      e.preventDefault();
+      d.style.outline = '2px dashed #2f63e0'; d.style.outlineOffset = '-2px';
+    });
+    document.addEventListener('dragleave', function (e) {
+      var d = e.target.closest ? e.target.closest('[data-dropgid]') : null; if (d) d.style.outline = '';
+    });
+    document.addEventListener('drop', function (e) {
+      var d = e.target.closest ? e.target.closest('[data-dropgid]') : null; if (!d) return;
+      e.preventDefault(); d.style.outline = '';
+      var code = e.dataTransfer.getData('text/plain'); if (!code) return;
+      doMove(code, d.dataset.dropgid === '' ? 'UNG' : d.dataset.dropgid);
+    });
+  }
+
   U.register('bizobj', {
     title: '业务对象建模', crumb: 'AI采购与供应链策略平台 · 业务建模 · 业务对象建模',
     tabs: BO_TABS,
     render: function (p, tab) {
       tab = tab || 'types';
-      var body = tab === 'types' ? boTypes() : tab === 'props' ? boProps() : tab === 'sources' ? boSources()
+      var body = tab === 'types' ? boHub() : tab === 'props' ? boProps() : tab === 'sources' ? boSources()
         : tab === 'rel' ? boRel() : tab === 'validate' ? boValidate() : boBuild();
       return head('业务对象建模', '职责：定义平台如何认识企业中的业务对象——对象类型 / 属性 / 数据来源 / <b>对象关系定义</b> / 建模验证 / <b>实际建模</b>。', [U.tag('业务建模', 'b'), DEMO]) +
         tabs(tab, BO_TABS) + body +
@@ -203,8 +587,10 @@
     },
     after: function (host, p, tab) {
       tab = tab || 'types';
-      U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('bizobj', { tab: t.dataset.tab }); }; });
-      U.$$('.card[data-objtype]', host).forEach(function (c) { c.onclick = function () { BO_F.sel = c.dataset.objtype; U.go('bizobj', { tab: 'props' }); }; });
+      boHook();
+      U.$$('.tab', host).forEach(function (t) { if (t.dataset.bohub) return; t.onclick = function () { U.go('bizobj', { tab: t.dataset.tab }); }; });
+      var q = U.$('#bo-q', host); if (q) { q.onchange = function () { BO_F.q = q.value; U.paintView(); }; q.onkeydown = function (e) { if (e.key === 'Enter') { BO_F.q = q.value; U.paintView(); } }; }
+      var ps = U.$('#bo-psel', host); if (ps) ps.onchange = function () { BO_F.sel = ps.value; U.paintView(); };
       var r = U.$('#boRun', host); if (r) r.onclick = function () { U.paintView(); U.toast('已重新校验业务对象建模（' + Z.validate().filter(function (c) { return c[2] === 'ok'; }).length + ' 项通过 / ' + Z.validate().filter(function (c) { return c[2] !== 'ok'; }).length + ' 项告警）'); };
       U.$$('[data-bmbuild]', host).forEach(function (b) {
         b.onclick = function (e) {
@@ -238,6 +624,7 @@
         tr.onclick = function () {
           var parts = tr.dataset.prop.split('|'), t = Z.objTypes.filter(function (x) { return x.code === parts[0]; })[0];
           var pr = (Z.props[parts[0]] || []).filter(function (x) { return x[1] === parts[1]; })[0];
+          if (!t || !pr) { U.toast('该属性的数据来源关联暂未配置（演示数据中如实为空，不补造）'); return; }
           drawerKV('属性来源关联 · ' + t.name + ' / ' + pr[0], [['属性编码', pr[1]], ['数据类型', pr[2]], ['业务含义', pr[3]],
             ['来源系统 / 字段', pr[4]], ['更新方式', pr[6] === '启用' ? '随数据同步增量更新' : '未接入'],
             ['是否必填', pr[5]], ['是否启用', pr[6]]], pr[6] === '启用' ? '' : '该属性来源未接入，相关分析结论按「依据不足」处理', U.tag('对象属性', 'b'));

@@ -1081,6 +1081,17 @@
         supplier: m.suppliers[0], supplierName: B.SUP_MAP[m.suppliers[0]].name, single: m.single,
         kraljic: m.kraljic, dos: c.dos, judge: c.judge, growth: gr.growth, onTime: supStat.onTimeRate,
         strategyRef: (m.single ? 'ST-01 / ' : '') + (m.longLead ? 'ST-02 / ' : '') + (m.kraljic === '战略' ? 'ST-03 ' : 'ST-11 '),
+      /* v0.9 新增：策略引用升级为「id + 版本」（原文本字段 strategyRef 保留，向后兼容） */
+      strategyRefs: (function () {
+        var ids = [];
+        if (m.single) ids.push('ST-01');
+        if (m.longLead) ids.push('ST-02');
+        ids.push(m.kraljic === '战略' ? 'ST-03' : 'ST-11');
+        return ids.map(function (id) {
+          var s = (B.STRATEGIES || []).filter(function (x) { return x.id === id; })[0] || {};
+          return { id: id, version: s.version || '—', name: s.name || id, status: s.status || '—' };
+        });
+      })(),
         cost: round(c.value, 2), trust: trust, lack: lack,
         weeks: weeks, src: '材料画像 + 采购台账 + 库存快照 + 正式策略（演示）'
       });

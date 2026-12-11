@@ -158,7 +158,7 @@
   var GRAPH_MAX = 14;   // 一层最多展示 14 个节点（超过的分层展开/见下方关系清单）
   U.graph = function (centerId) {
     var B = global.MOCK;
-    var center = B.getNode(centerId);
+    var center = B.getNode(centerId) || { id: centerId, type: '策略实体 · 共建策略', label: '' };
     var byId = {};
     /* ⚠ neighbors() 返回的是 { dir, other, rel, src }，不是 from/to */
     B.neighbors(centerId).forEach(function (e) {
@@ -276,6 +276,8 @@
   document.addEventListener('click', function (e) {
     var op = e.target.closest('[data-openprofile]');
     if (op) { var p2 = op.dataset.openprofile.split('|'); if (U.openProfile) U.openProfile(p2[0], p2[1]); else U.openNode(p2[1]); return; }
+    var sn = e.target.closest('[data-sanode]');
+    if (sn) { if (global.STRATASSET) global.STRATASSET.openAsset(sn.dataset.sanode); else U.toast('策略资产模块未就绪'); return; }
     var g = e.target.closest('.gnode');
     if (g && g.dataset.node) U.openNode(g.dataset.node);
   });
@@ -286,6 +288,22 @@
   /* 点击关系图节点 → 打开该对象的真实详情（BOM / 策略 / 风险 / 采购订单 / 委外 / 工厂 等） */
   U.openNode = function (id) {
     var Mk = global.MOCK, n = Mk.getNode(id);
+    /* v0.10：共建策略节点（SA:SA-xxxx）不在 MOCK 图谱里，单独处理 */
+    if (!n && String(id).indexOf('SA:') === 0) {
+      var sid = String(id).slice(3);
+      var sa = (global.SLAB && global.SLAB.assetOf) ? global.SLAB.assetOf(sid) : null;
+      var KV2 = function (list) { return '<div class="grid c4">' + list.map(function (k) { return '<div class="kpi"><div class="k-label">' + U.esc(k[0]) + '</div><div class="k-val">' + U.esc(k[1]) + '</div></div>'; }).join('') + '</div>'; };
+      var se = (global.ENG && global.ENG.strategyEdges) ? global.ENG.strategyEdges().filter(function (e) { return e.from === id; }) : [];
+      U.drawer({ title: U.esc('策略节点 · ' + id), tag: U.tag('策略实体 · 共建策略', 'b'),
+        body: (sa ? KV2([['策略编号', sa.id], ['版本 / 状态', sa.version + ' / ' + sa.status], ['验证状态', sa.verifyState], ['生效范围', (sa.objects || []).length + ' 个物料对象']]) +
+          '<div class="ev-sec"><div class="k">策略目标</div><div class="v">' + U.esc(sa.goal || '—') + '</div></div>' +
+          '<div class="ev-sec"><div class="k">关系（策略 → 适用物料）</div><div class="v">' + U.table({ head: ['关系', '方向', '对象', '来源类型', '状态'],
+            rows: se.slice(0, 12).map(function (e) { return [e.rel, '→', e.to, e.srcType, e.status]; }),
+            note: '共 ' + se.length + ' 条；策略停用后关系标记「已失效」' }) + '</div></div>' +
+          '<div class="actions" style="margin-top:10px"><span class="btn primary sm" data-sanode="' + U.esc(sid) + '">打开策略资产详情</span></div>'
+          : '<div class="tip">未找到该策略资产</div>') });
+      return;
+    }
     var title = id + (n.label ? ' ' + n.label : ''), tag = U.tag(n.type, 'b'), body = '', ev = null, trust = '正常', note = '';
     var KV = function (list) { return '<div class="grid c4">' + list.map(function (k) { return '<div class="kpi" style="border-top-color:var(--line-2)"><div class="k-label">' + U.esc(k[0]) + '</div><div class="k-val" style="font-size:14px">' + U.esc(k[1]) + '</div></div>'; }).join('') + '</div>'; };
     if (Mk.MAT_MAP[id]) {
@@ -401,7 +419,7 @@
     var state = U.state;
     state.view = id; state.params = params || {};
     // 子页签记忆
-    if (def.tabs && !state.tab[id]) state.tab[id] = def.tabs[0].id;
+    if (def.tabs && def.tabs.length && !state.tab[id]) state.tab[id] = def.tabs[0].id;
     if (params && params.tab) state.tab[id] = params.tab;
     try { localStorage.setItem('psp_state', JSON.stringify({ view: id, tab: state.tab })); } catch (e) { }
     U.paintNav();

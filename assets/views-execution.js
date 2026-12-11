@@ -23,7 +23,22 @@
       row.triggers.map(function (t, i) { return '<li>[' + row.scenario[i] + '] ' + U.esc(M.SCENARIOS[row.scenario[i]]) + '：' + U.esc(t) + '</li>'; }).join('') + '</ul></div></div>' +
       '<div class="ev-sec"><div class="k">计算与约束</div><div class="v">' + U.table({ head: ['项', '数值'], rows: [['需求（未来 8 周已确认）', U.num(row.need) + ' ' + row.unit], ['可用（扣已分配）', U.num(row.usable)], ['安全库存目标', row.target], ['有效在途', U.num(row.effTransit)], ['缺口', U.num(row.gap) + ' ' + row.unit], ['库存判定', row.judge], ['DOS', row.dos + ' 天']] }) +
       '<div class="tbl-cap">安全库存为目标而非额外需求；缺口为负表示现有供应可覆盖</div></div></div>' +
-      '<div class="ev-sec"><div class="k">相关正式策略与风险约束</div><div class="v"><ul><li>相关策略：' + U.esc(row.strategyRef) + '</li><li>主供应商交付及时率：' + (row.onTime === null ? '暂无数据' : row.onTime + '%') + '</li>' +
+      '<div class="ev-sec"><div class="k">相关策略与风险约束</div><div class="v"><ul>' +
+      (function () {
+        /* v0.9：策略引用升级为「id + 版本」，可点开；并列出适用的共建策略资产 */
+        var refs = row.strategyRefs || [];
+        var sa = (global.SLAB && global.SLAB.assetsFor) ? global.SLAB.assetsFor(row.mat) : [];
+        var l1 = refs.length ? refs.map(function (r) {
+          return '<span class="ev-btn" data-stref="' + U.esc(r.id) + '">' + U.esc(r.id + ' ' + r.name + '（' + r.version + '）') + '</span>';
+        }).join(' ') : U.esc(row.strategyRef || '—');
+        var l2 = sa.length ? sa.map(function (a) {
+          return '<span class="ev-btn" data-saasset="' + U.esc(a.id) + '">' + U.esc(a.id + ' ' + a.name + '（' + a.version + ' · ' + a.verifyState + ' · ' + a.status + '）') + '</span>';
+        }).join(' ') : '暂无（可在「策略共建」中形成并发布）';
+        return '<li>相关正式策略：' + l1 + '</li>' +
+          '<li>适用共建策略：' + l2 + '</li>' +
+          '<li class="ev-note">历史文本引用（兼容保留）：' + U.esc(row.strategyRef || '—') + '</li>';
+      })() +
+      '<li>主供应商交付及时率：' + (row.onTime === null ? '暂无数据' : row.onTime + '%') + '</li>' +
       '<li>风险与约束：' + U.esc(row.trust === '正常' ? '数据充分，可按建议数量提交人工确认' : '依据不足（' + row.lack + '），仅给方向、不给伪精确数量') + '</li></ul></div></div>' +
       '<div class="ev-sec"><div class="k">后续动作</div><div class="v"><div class="actions"><span class="btn primary" data-confirm="' + U.esc(row.mat) + '">生成采购建议并提交人工确认</span><span class="btn ghost" data-reject="' + U.esc(row.mat) + '">暂缓</span></div></div></div>';
     U.drawer({ title: U.esc('主动备料建议 · ' + row.mat + ' ' + row.name), tag: U.tag('策略主动备料建议（未执行）', 'warn'), kind: 'advice', body: body });
@@ -36,6 +51,19 @@
       if (cf) { U.toast('已模拟提交人工确认（' + cf.dataset.confirm + '）：原型不写入真实 SAP，采购建议 ≠ 采购订单'); return; }
       var rj = e.target.closest('[data-reject]');
       if (rj) { U.toast('已模拟置为「暂缓采购」（' + rj.dataset.reject + '）；后续进入库存处置评估'); return; }
+      /* v0.9：从备料建议点进策略（正式策略 / 共建策略资产） */
+      var sr = e.target.closest('[data-stref]');
+      if (sr) {
+        if (global.STRATVIEW) global.STRATVIEW.openStrategy(sr.dataset.stref, 'sys');
+        else U.toast('策略模块未就绪');
+        return;
+      }
+      var sa = e.target.closest('[data-saasset]');
+      if (sa) {
+        if (global.STRATASSET) global.STRATASSET.openAsset(sa.dataset.saasset);
+        else U.toast('策略资产模块未就绪');
+        return;
+      }
       var ge = e.target.closest('[data-gev]');
       if (ge) {
         var code = ge.dataset.gev;

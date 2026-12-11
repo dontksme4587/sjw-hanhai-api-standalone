@@ -5,8 +5,8 @@
  * ==========================================================================*/
 (function (global) {
   'use strict';
-  var U = global.U, M = global.MOCK;
-  var FIL = { sys: { type: '', kw: '' }, par: { kw: '', cat: '' } };
+  var U = global.U, M = global.MOCK, SLAB = global.SLAB;
+  var FIL = { sys: { type: '', kw: '' }, par: { kw: '', cat: '', nat: '' } };
   var TYPES = ['需求保障策略', '采购策略', '库存策略', '供应商策略', '委外协同策略', '替代料策略', '成本与风险策略'];
 
   function tabsHtml(tab) {
@@ -24,14 +24,37 @@
     if (kind === 'par') {
       var p = M.PARAMS.filter(function (x) { return x.id === id; })[0];
       if (!p) return;
-      var pbody = U.table({ head: ['项', '内容'], rows: [['参数编号', p.id], ['参数名称', p.name], ['适用对象', p.obj], ['适用范围', p.scope],
-        ['参数值', p.value], ['计算依据', p.basis], ['数据来源', p.src], ['生效时间', p.effective], ['版本', p.version], ['数据缺口', p.gap || '无']] }) +
+      var nat = SLAB.paramNature(p), sug = SLAB.paramSuggest(p), logs = SLAB.paramLogs(p.id);
+      var pst = SLAB.paramState(p.id), ch = SLAB.paramChangeOf(p.id);
+      var pbody = U.table({ head: ['项', '内容'], rows: [['参数编号', p.id], ['参数名称', p.name],
+        ['参数性质', nat.nature + (nat.sure ? '' : '（待业务确认）')], ['性质判定依据', nat.why],
+        ['适用对象', p.obj], ['适用范围', p.scope], ['当前值', p.value],
+        ['建议 / 审批状态', (ch && ch.state === '待审批') ? ('业务参数变更待审批（新值 ' + ch.value + '，依据：' + ch.source + '）') : pst.state + (sug ? '（建议值 ' + sug.value + ' 来自 ' + sug.from + '）' : '')],
+        ['AI 建议值', sug ? (sug.value + '　来自 ' + sug.from + '（' + sug.state + '）') : '—'],
+        ['计算依据', p.basis], ['数据来源', p.src], ['生效时间', p.effective], ['版本', p.version], ['数据缺口', p.gap || '无']] }) +
         (p.gap ? '<div class="tip" style="margin-top:10px">该参数存在数据缺口：' + U.esc(p.gap) + '（依据不足，相关结论按降级处理）</div>' : '') +
+        /* v0.10：策略参数走「确认/驳回」；业务参数只能走「变更申请 → 人工审批」 */
+        (nat.nature === '策略参数'
+          ? (sug ? '<div class="actions" style="margin-top:10px"><input id="sa-p-reason" placeholder="确认原因（必填）" style="flex:1;min-width:180px">' +
+            '<span class="btn primary sm" data-paramok="' + U.esc(p.id) + '">确认建议值并生效（' + U.esc(sug.value) + '）</span>' +
+            '<span class="btn sm ghost" data-paramrej="' + U.esc(p.id) + '">驳回建议</span>' +
+            '<span class="ev-note">确认后该策略参数生效；来源策略停用则自动失效</span></div>'
+            : '<div class="tip" style="margin-top:10px">当前没有可确认的建议值（来源策略需为「已确认 / 已发布」，草案与已停用的策略不产生建议）。</div>')
+          : '<div class="mini-h">业务参数变更申请（不接受 AI 覆盖）</div>' +
+          (ch && ch.state === '待审批'
+            ? '<div class="actions"><span class="btn primary sm" data-pcdec="' + U.esc(p.id) + '|1">批准变更（→ ' + U.esc(ch.value) + '）</span>' +
+              '<span class="btn sm ghost" data-pcdec="' + U.esc(p.id) + '|0">驳回变更</span><span class="ev-note">依据来源：' + U.esc(ch.source) + '｜原因：' + U.esc(ch.reason) + '</span></div>'
+            : '<div class="filters"><input id="pc-value" placeholder="变更后的值（必填）" style="flex:1;min-width:150px">' +
+              '<input id="pc-src" placeholder="依据来源（合同 / 主数据 / 业务约定，必填）" style="flex:1;min-width:190px">' +
+              '<input id="pc-reason" placeholder="变更原因（必填）" style="flex:1;min-width:150px">' +
+              '<span class="btn primary sm" data-pchange="' + U.esc(p.id) + '">发起变更申请</span></div>' +
+              '<div class="tbl-cap">业务参数是业务事实或约束：AI 只能提出建议，<b>不得自行覆盖</b>；变更必须由人工发起、填写依据来源并审批（原型内不写回主数据）。</div>')) +
+        (logs.length ? '<div class="mini-h">修改 / 审批记录</div>' + U.table({ head: ['时间', '动作', '值', '来源 / 依据', '原因', '操作人'], rows: logs.map(function (l) { return [l.at, l.action, l.value, l.from || '—', l.reason, l.by || '—']; }) }) : '') +
         '<div class="ev-sec" style="margin-top:12px"><div class="k">依据（证据链）</div><div class="v">' + U.renderEvidence(M.EV.EV('策略参数库（演示）',
           ['参数 ' + p.id + '：' + p.name + ' = ' + p.value, '适用对象：' + p.obj + '｜范围：' + p.scope, '生效 ' + p.effective + '，版本 ' + p.version],
           p.scope, ['参数值来源：' + p.basis, '数据来源：' + p.src], '参数按适用对象与范围生效；不同 SKU / 材料 / 供应商 / 工厂可使用不同参数',
           '安全库存为库存目标，不叠加为需求；与备料计算同源（同一函数）'), p.gap ? '降级' : '正常', p.gap || '') + '</div></div>';
-      U.drawer({ title: U.esc('策略参数 · ' + p.id + ' ' + p.name), tag: U.tag('策略参数', 'b') + ' ' + (p.gap ? U.tag('数据缺口', 'warn') : ''), kind: 'strategy', body: pbody });
+      U.drawer({ title: U.esc('参数详情 · ' + p.id + ' ' + p.name), tag: U.tag(nat.nature, nat.nature === '业务参数' ? 'b' : '') + ' ' + (p.gap ? U.tag('数据缺口', 'warn') : ''), kind: 'strategy', body: pbody });
       return;
     }
     if (kind === 'cand') {
@@ -84,6 +107,41 @@
           '策略建议中的对象均可在业务画像中找到'), '正常', '', U.tag('策略体系', 'b')); return; }
       var cev = e.target.closest('[data-cev]');
       var stev = e.target.closest('[data-stev]');
+      /* v0.10：参数详情抽屉里的动作必须走「抽屉内事件委托」（按钮不在 #view 作用域内） */
+      var pb = e.target.closest('[data-paramok],[data-paramrej],[data-pchange],[data-pcdec]');
+      if (pb) {
+        var db = U.$('#drawerBody');
+        if (!db || !db.contains(pb)) return;
+        var gv = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+        if (pb.dataset.paramok) {
+          var p1 = M.PARAMS.filter(function (x) { return x.id === pb.dataset.paramok; })[0];
+          var rsn = gv('sa-p-reason');
+          if (!rsn) { U.toast('请填写确认原因（参数确认必须留痕）'); return; }
+          var r1 = SLAB.paramApprove(p1.id, rsn);
+          if (r1 && r1.err) { U.toast(r1.err); return; }
+          U.toast('策略参数已确认生效：' + p1.id + ' → ' + r1.value + '（原型内 Mock，不写入 SAP 主数据）');
+          U.closeDrawer(); U.paintView(); return;
+        }
+        if (pb.dataset.paramrej) {
+          var p2 = M.PARAMS.filter(function (x) { return x.id === pb.dataset.paramrej; })[0];
+          SLAB.paramReject(p2.id, '人工驳回（原型模拟）');
+          U.toast('已驳回建议值：' + p2.id + '（留痕，参数保持当前值）');
+          U.closeDrawer(); U.paintView(); return;
+        }
+        if (pb.dataset.pchange) {
+          var pid = pb.dataset.pchange;
+          var r2 = SLAB.paramChangeApply(pid, gv('pc-value'), gv('pc-src'), gv('pc-reason'));
+          if (r2 && r2.err) { U.toast(r2.err); return; }
+          U.toast('已发起业务参数变更申请：' + pid + ' → ' + r2.value + '（待人工审批）');
+          U.closeDrawer(); U.paintView(); return;
+        }
+        if (pb.dataset.pcdec) {
+          var a2 = pb.dataset.pcdec.split('|');
+          SLAB.paramChangeDecide(a2[0], a2[1] === '1', '人工' + (a2[1] === '1' ? '批准' : '驳回') + '（原型模拟）');
+          U.toast('业务参数变更已' + (a2[1] === '1' ? '批准' : '驳回') + '：' + a2[0] + '（原型内不改写主数据，仅留痕）');
+          U.closeDrawer(); U.paintView(); return;
+        }
+      }
       if (stev && global.ENG) {
         var s3 = M.STRATEGIES.filter(function (x) { return x.id === stev.dataset.stev; })[0];
         var sc = (s3.scope.match(/M0\d\d|S\d\d/g) || []);
@@ -121,7 +179,7 @@
 
   U.register('strategy', {
     title: '策略管理', crumb: 'AI采购与供应链策略平台 · 策略管理（体系 / 参数 / 优化与审批）',
-    tabs: [{ id: 'sys', label: '策略体系' }, { id: 'par', label: '策略参数' }, { id: 'opt', label: '策略优化与审批' }],
+    tabs: [{ id: 'sys', label: '策略体系' }, { id: 'par', label: '业务参数与策略参数' }, { id: 'opt', label: '策略优化与审批' }],
     render: function (params, tab) {
       tab = tab || 'sys'; hook();
       if (tab === 'sys') {
@@ -146,15 +204,33 @@
         var g = FIL.par, list = M.PARAMS.slice();
         if (g.cat) list = list.filter(function (p) { return p.scope.indexOf(g.cat) >= 0; });
         if (g.kw) list = list.filter(function (p) { return (p.id + p.name + p.obj).indexOf(g.kw) >= 0; });
-        return '<div class="sec"><h2>策略参数</h2><span class="line"></span>' + U.tag('按对象/范围生效 · 不同对象参数可不同', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
-          '<div class="tip" style="margin-bottom:12px">安全库存是<b>库存目标</b>，不是额外需求：只在库存位置低于目标时才触发补货；不同 SKU / 材料 / 供应商 / 工厂可使用不同参数。</div>' +
+        if (g.nat) list = list.filter(function (p) { return SLAB.paramNature(p).nature === g.nat; });
+        var natS = SLAB.paramNatureStats();
+        var withSug = M.PARAMS.filter(function (p) { return !!SLAB.paramSuggest(p); }).length;
+        var ps = SLAB.paramStats();
+        return '<div class="sec"><h2>业务参数与策略参数</h2><span class="line"></span>' + U.tag('按对象/范围生效 · 不同对象参数可不同', 'b') + U.tag('演示数据', 'demo') + '</div>' + tabsHtml(tab) +
+          U.kpiRow([{ label: '参数总数', value: natS.total, sub: '业务 ' + natS.biz + ' · 策略 ' + natS.strat + ' · 待确认归属 ' + natS.unsure },
+            { label: '待确认建议', value: ps.pending, sub: '策略资产带来的建议值（确认后才生效）' },
+            { label: '已生效', value: ps.active, sub: '策略参数已人工确认' },
+            { label: '待审批 / 已失效', value: ps.awaiting + ' / ' + ps.expired, sub: '业务参数变更申请 / 来源策略停用导致失效' }]) +
+          '<div class="actions" style="margin:10px 0"><span class="btn sm ghost" id="slab-rules">查看口径与阈值</span>' +
+          '<span class="ev-note">口径集中定义，避免同一含义多处不同数值；正式取值由后台配置</span></div>' +
+          '<div class="tip" style="margin:12px 0">两类参数分开管理：<b>业务参数</b>是业务事实或约束（来自主数据 / 合同 / 业务约定），<b>AI 不得自行修改</b>；<b>策略参数</b>由分析或策略建议形成，<b>必须经过验证与确认</b>才可生效。安全库存是<b>库存目标</b>，不叠加为需求。</div>' +
           '<div class="filters"><input id="f-kw" placeholder="搜索参数名 / 适用对象" value="' + U.esc(g.kw) + '">' +
           '<select id="f-cat"><option value="">全部范围</option>' + ['材料', '供应商', '计划', '采购', '需求', '供应', '库存'].map(function (x) { return '<option ' + (g.cat === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
-          '<span class="ev-note">共 ' + list.length + ' 项参数</span></div>' +
-          U.table({ head: ['参数编号', '参数名称', '适用对象', '适用范围', '参数值', '计算依据', '数据来源', '生效时间', '版本', '数据缺口'],
-            rows: list.map(function (p) { return [p.id, p.name, p.obj, p.scope, p.value, p.basis, p.src, p.effective, p.version, p.gap || '—']; }),
+          '<select id="f-nat"><option value="">全部性质</option>' + ['业务参数', '策略参数'].map(function (x) { return '<option ' + (g.nat === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+          '<span class="ev-note">共 ' + list.length + ' 项参数（自动初判性质，未匹配规则的一律标「待业务确认」）</span></div>' +
+          U.table({ head: ['参数编号', '参数名称', '参数性质', '建议 / 审批状态', '当前值', 'AI 建议值', '适用范围', '计算依据', '数据来源', '生效时间', '版本'],
+            rows: list.map(function (p) {
+              var nat = SLAB.paramNature(p), sug = SLAB.paramSuggest(p);
+              var st = SLAB.paramState(p.id).state, ch = SLAB.paramChangeOf(p.id);
+              var stTag = st.indexOf('已批准') >= 0 ? U.statusTag('正常') : st.indexOf('已失效') >= 0 ? U.statusTag('异常') : st.indexOf('已驳回') >= 0 ? U.tag(st, 'bad') : (sug ? U.tag('待确认建议', 'warn') : U.tag('未确认', ''));
+              if (ch && ch.state === '待审批') stTag = U.tag('业务参数变更待审批', 'warn');
+              return [p.id, p.name, nat.nature + (nat.sure ? '' : U.tag('待确认', 'warn')), (ch && ch.state === '待审批') ? stTag : stTag, p.value,
+                sug ? sug.value + '（' + sug.from + '）' : '—', p.scope, p.basis, p.src, p.effective, p.version];
+            }), raw: true,
             rowAttr: function (r) { return 'data-code="' + r[0] + '" data-kind="par"'; }, clickCol: 0,
-            note: '参数均支持适用对象 / 范围 / 依据 / 来源 / 生效时间 / 版本 / 历史变更；本页展示演示数据' });
+            note: '点击行查看参数详情（性质判定依据 / 建议值 / 确认动作 / 证据链）；参数修改必须留痕，AI 建议不自动覆盖业务参数' });
       }
       /* 策略优化与审批 */
       var flow = ['数据获取', '数据建模与画像', '经营状态监测', '策略触发条件检测', '问题诊断', '候选策略生成', '模拟测算与效果评估', '人工审批', '正式策略发布', '效果验证'];
@@ -186,9 +262,29 @@
       if (kw) kw.oninput = function () { FIL[tab].kw = kw.value; U.paintView(); };
       if (ty) ty.onchange = function () { FIL[tab].type = ty.value; U.paintView(); };
       if (ct) ct.onchange = function () { FIL[tab].cat = ct.value; U.paintView(); };
-      if (cl) cl.onclick = function () { FIL[tab] = { type: '', kw: '', cat: '' }; U.paintView(); };
+      var nt = U.$('#f-nat', host); if (nt) nt.onchange = function () { FIL[tab].nat = nt.value; U.paintView(); };
+      if (cl) cl.onclick = function () { FIL[tab] = { type: '', kw: '', cat: '', nat: '' }; U.paintView(); };
+      var rb = U.$('#slab-rules', host);
+      if (rb) rb.onclick = function () {
+        var R = SLAB.RULES;
+        U.drawer({ title: '口径与阈值（集中定义 · 演示默认值）', tag: U.tag('可配置', 'b'),
+          body: U.table({ head: ['项', '值', '说明'], rows: [
+            ['加急采购可补救门槛', '≤' + R.ltFixableDays + ' 天', '缺料材料采购提前期在此范围内才判定为「可补救」'],
+            ['安全库存覆盖目标上限', R.safetyCapDays + ' 天', '且不低于当前值，避免过度囤积'],
+            ['安全库存压力系数上限', String(R.safetyStressCap), '需求波动 CV 与缺口频率的加权上限'],
+            ['齐套异常判定', '<' + R.kittingBad + '%', '委外订单齐套率低于此值计为异常'],
+            ['齐套预警阈值', '<' + R.kittingWarn + '%', '开工前 7 天触发预警'],
+            ['呆滞处置审批门槛', '≥' + R.staleApprovalWan + ' 万元', '单笔达门槛走评审'],
+            ['提前采购窗口', '提前期 × ' + (R.earlyWindowPct * 100) + '%', '长周期材料的提前启动比例'],
+            ['MOQ 合理性口径', '未来 ' + R.moqNeedMonths + ' 个月需求', 'MOQ 大于该需求才判定为偏高'],
+            ['呆滞回测期', R.staleSimMonths + ' 个月', '分层处置模拟期'],
+            ['需求类回测周数', R.verifyWeeks + ' 周', '安全库存等需求类验证口径']
+          ], cls: 'compact', note: '以上为原型演示默认值（集中定义，避免同一含义多处不同数值）；正式取值应由后台配置服务管理' }) });
+      };
       U.$$('.card[data-type]', host).forEach(function (c) { c.onclick = function () { FIL.sys.type = c.dataset.type; U.paintView(); }; });
       stratClick(host);
     }
   });
+  /* v0.9：供其它模块（如策略主动备料）点开正式策略详情 */
+  global.STRATVIEW = { openStrategy: openStrategy };
 })(window);

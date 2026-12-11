@@ -15,10 +15,20 @@
   var S = { center: null, history: [], layout: 'ring', hop: 1, panel: 'off', sel: null, qa: null, hl: { nodes: [], edges: [] }, kw: '', focus: false };
 
   /* ---------- 数据访问 ---------- */
-  function nodeType(id) { return B.getNode(id).type; }
+  /* v0.10：图谱里新增「共建策略节点」（SA:SA-xxxx），下列取数函数统一兼容 */
+  function saNode(id) {
+    if (String(id).indexOf('SA:') !== 0) return null;
+    var E = global.ENG; if (!E || !E.strategyNodes) return null;
+    return E.strategyNodes().filter(function (n) { return n.id === id; })[0] || null;
+  }
+  function saEdgesOf(id) {
+    var E = global.ENG; if (!E || !E.strategyEdges) return [];
+    return E.strategyEdges().filter(function (e) { return e.from === id || e.to === id; });
+  }
+  function nodeType(id) { var s = saNode(id); return s ? s.type : B.getNode(id).type; }
   function fam(id) { return nodeType(id).split(' ')[0]; }
-  function nodeLabel(id) { var n = B.getNode(id); return n.label || id; }
-  function edgesOf(id) { return B.GRAPH.edges.filter(function (e) { return e.from === id || e.to === id; }); }
+  function nodeLabel(id) { var s = saNode(id); if (s) return s.label || id; var n = B.getNode(id); return (n && n.label) || id; }
+  function edgesOf(id) { return B.GRAPH.edges.concat(saEdgesOf(id)).filter(function (e) { return e.from === id || e.to === id; }); }
   function other(e, id) { return e.from === id ? e.to : e.from; }
   function buildSet(center, hop) {
     var nodes = {}, edges = [], q = [center];
@@ -35,7 +45,8 @@
       if (!next.length) break;
     }
     var ids = Object.keys(nodes);
-    edges = B.GRAPH.edges.filter(function (e) { return nodes.hasOwnProperty(e.from) && nodes.hasOwnProperty(e.to); });
+    var pool = B.GRAPH.edges.concat((global.ENG && global.ENG.strategyEdges) ? global.ENG.strategyEdges() : []);
+    edges = pool.filter(function (e) { return nodes.hasOwnProperty(e.from) && nodes.hasOwnProperty(e.to); });
     return { nodes: nodes, ids: ids, edges: edges };
   }
   function searchObjects(kw) {
@@ -135,8 +146,15 @@
     }), cls: 'compact', note: '共 ' + B.neighbors(id).length + ' 条直接关系' });
   }
   function nodePanel(id) {
-    var t = nodeType(id), meta = B.getNode(id).meta || {}, body = '';
-    if (B.MAT_MAP[id]) { var m = B.MAT_MAP[id], g = B.gapOf(id, 8), c = B.invCost(id);
+    var sa = saNode(id);
+    var t = nodeType(id), meta = (sa ? sa.meta : (B.getNode(id) || {}).meta) || {}, body = '';
+    if (sa) {
+      var sae = saEdgesOf(id);
+      body = kvMini([['类型', '共建策略（策略资产）'], ['版本 / 状态', meta.version + ' / ' + meta.status], ['验证状态', meta.verify], ['业务域', meta.domains || '—'], ['生效范围', meta.objects + ' 个物料对象'], ['来源', meta.src]]) +
+        '<div class="tbl-cap">策略 → 适用物料 关系 ' + sae.length + ' 条（策略停用后标记已失效）</div>' +
+        '<div class="actions" style="margin-top:8px"><span class="btn primary sm" data-sanode="' + U.esc(String(id).slice(3)) + '">打开策略资产详情</span></div>';
+    }
+    else if (B.MAT_MAP[id]) { var m = B.MAT_MAP[id], g = B.gapOf(id, 8), c = B.invCost(id);
       body = kvMini([['类型', '材料 · ' + m.cat], ['Kraljic', m.kraljic], ['来源', m.single ? '单源 ' + m.suppliers.join('/') : '多源 ' + m.suppliers.join('/')], ['LT / MOQ', m.ltTotal + ' 天 / ' + m.moq], ['可用 / 8周缺口', U.num(c.avail) + ' / ' + (g.gap > 0 ? U.num(g.gap) + ' ' + m.unit : '无缺口')], ['库存判定', c.judge]]); }
     else if (B.SKU_MAP[id]) { var s = B.SKU_MAP[id]; body = kvMini([['类型', 'SKU · ' + s.line], ['阶段 / 生命周期', s.stage + ' / ' + s.lifecycle], ['年需求', U.num(s.annual) + ' 台'], ['代工厂', s.oem], ['BOM', B.BOM_MAP[id].status === 'missing' ? '缺 BOM' : B.BOM_MAP[id].version]]); }
     else if (B.SUP_MAP[id]) { var sp = B.SUP_MAP[id], st = B.supStats(id); body = kvMini([['类型', sp.type], ['地区 / 结算', sp.region + ' / ' + sp.terms], ['月产能', sp.capacity === null ? '未报备' : U.num(sp.capacity)], ['交付及时率', st.onTimeRate === null ? '暂无数据' : st.onTimeRate + '%'], ['风险等级', sp.riskLevel]]); }

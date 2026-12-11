@@ -348,8 +348,33 @@
    *   关系实例：现实数据中实际存在的关系（由实际建模 / 数据接入形成）
    * ========================================================================*/
   function graphFamilyCount(prefix) {
-    return B.GRAPH.edges.filter(function (e) { return String(e.rel).indexOf(prefix) === 0; }).length;
+    return allEdges().filter(function (e) { return String(e.rel).indexOf(prefix) === 0; }).length;
   }
+  /* ---------- v0.10：共建策略作为图谱「策略节点」（SA:SA-0001）+「策略 → 适用物料」关系 ---------- */
+  function strategyAssets() { var S = global.SLAB; return (S && S.assets) ? S.assets() : []; }
+  function strategyNodes() {
+    return strategyAssets().map(function (a) {
+      return { id: 'SA:' + a.id, type: '策略实体 · 共建策略', label: a.name,
+        meta: { version: a.version, status: a.status, verify: a.verifyState, domains: (a.domains || []).join('/'),
+          objects: (a.objects || []).length, src: '策略共建（用户与 AI 共同形成）' },
+        ready: a.status.indexOf('已停用') < 0 };
+    });
+  }
+  function strategyEdges() {
+    var out = [];
+    strategyAssets().forEach(function (a) {
+      (a.objects || []).forEach(function (code) {
+        if (!B.MAT_MAP[code]) return;
+        out.push({ from: 'SA:' + a.id, to: code, rel: '策略适用范围（RLD-08）', src: '策略资产生效范围（演示）',
+          srcType: '规则推导关系', scope: (a.domains || []).join('/'), validFrom: a.at, validTo: '',
+          status: a.status.indexOf('已停用') >= 0 ? '已失效' : '有效', updatedAt: a.at,
+          basis: '策略资产 ' + a.id + ' 的生效范围（' + (a.objects || []).length + ' 个对象）' });
+      });
+    });
+    return out;
+  }
+  function allEdges() { return B.GRAPH.edges.concat(strategyEdges()); }
+  function allNodes() { return B.GRAPH.nodes.concat(strategyNodes()); }
   var RELDEFS = [
     { id: 'RLD-01', name: '供应关系', from: '供应商', to: '材料', dir: '单向', scope: '全局',
       props: '供货份额 / 是否主供 / 生效日期 / 有效期', constraint: '同一材料可多供应商；多源时份额合计 100%',
@@ -379,6 +404,10 @@
       props: '订单数量 / 承诺交期 / 已收货数量 / 状态', constraint: '已取消与已完成订单不再作为有效在途',
       expect: function () { return B.POS.length; },
       graphKey: '采购材料', srcKind: '交易形成关系（PR / PO）' }
+    ,{ id: 'RLD-08', name: '策略适用范围关系', from: '策略资产（SA）', to: '材料', dir: '单向', scope: '按策略生效范围',
+      props: '适用业务域 / 生效范围（物料对象集合）/ 版本 / 状态', constraint: '策略停用后其适用范围关系标记「已失效」；生效范围变更需留痕',
+      expect: function () { return strategyEdges().length; },
+      graphKey: '策略适用', srcKind: '规则推导关系（策略资产的生效范围）' }
   ];
   function relDefOf(id) { return RELDEFS.filter(function (r) { return r.id === id; })[0]; }
   function relStats() {
@@ -424,11 +453,13 @@
     return {
       typeNodes: tN, metricNodes: mN, readyMetricNodes: readyM, typeEdges: tE,
       objNodes: B.GRAPH.nodes, objEdges: B.GRAPH.edges,
+      strategyNodes: strategyNodes(), strategyEdges: strategyEdges(),
       totals: {
         typeNodes: tN.length, metricNodes: mN.length, readyMetricNodes: readyM.length,
         objNodes: B.GRAPH.nodes.length, objEdges: B.GRAPH.edges.length,
+        strategyNodes: strategyNodes().length, strategyEdges: strategyEdges().length,
         typeEdges: tE.length, totalNodes: tN.length + mN.length + B.GRAPH.nodes.length,
-        totalEdges: tE.length + B.GRAPH.edges.length
+        totalEdges: tE.length + B.GRAPH.edges.length + strategyEdges().length
       }
     };
   }
@@ -444,7 +475,22 @@
       note: '受影响节点与关系增量更新；本次因 MET-MGP 未就绪，跳过该指标节点并标注缺失' },
     { id: 'JOB-K03', name: '图谱定期校验', mode: '校验', schedule: '每日 08:10', status: '发现不一致', last: '2026-12-11 08:12', ver: '—',
       note: '校验发现 1 项不一致：当前图谱缺少 MET-MGP 指标节点（上游指标未就绪）' }
+    ,{ id: 'JOB-K04', name: '策略节点增量更新', mode: '增量', schedule: '策略发布后触发（演示）', status: '待执行', last: '—', ver: '—',
+      note: '把已确认 / 已发布的共建策略作为「策略节点」写入图谱，并建立「策略 → 适用物料」关系（RLD-08）' }
   ];
+  function gvers() {
+    var base = GVERS.slice();
+    var n = strategyAssets().length, e = strategyEdges().length;
+    if (n > 0) {
+      base.forEach(function (v) { if (v.status.indexOf('当前有效') >= 0) v.status = '历史'; });
+      base.unshift({ v: 'KG-V1.5', at: strategyAssets()[0].at, status: '当前有效（含策略节点）',
+        basedOn: { data: DSTATE.live, metric: MSTATE.live, model: BM.current },
+        scope: '对象节点 184 · 对象关系 845 · 指标节点 22 · 指标关系 10 · 策略节点 ' + n + ' · 策略适用关系 ' + e,
+        metricReady: 22, metricMissing: [],
+        note: '由「策略节点增量更新」产生：把共建策略资产纳入图谱（含 «策略 → 适用物料» 关系），策略停用后关系标记已失效' });
+    }
+    return base;
+  }
   var GVERS = [
     { v: 'KG-V1.3', at: '2026-12-11 07:20', status: '当前有效 · 部分就绪', basedOn: { data: 'DATA-2026-12-11-A', metric: 'METRIC-2026-12-11-A', model: 'MODEL-2026-12-10-A' },
       scope: '对象节点 184 · 对象关系 845 · 指标节点 21/22 · 指标关系 10', metricReady: 21, metricMissing: ['MET-MGP'],
@@ -463,10 +509,20 @@
     { at: '2026-12-10 07:30', job: 'JOB-K02', status: '成功', note: '增量更新产生 KG-V1.2（指标 22/22）' }
   ];
   var GSTATE = { live: 'KG-V1.3', missing: ['MET-MGP'], partial: true };
-  function graphJobs() { return GJOBS; }
-  function graphVersions() { return GVERS; }
+  function graphJobs() {
+    return GJOBS.map(function (j) {
+      if (j.id !== 'JOB-K04') return j;
+      var n = strategyAssets().length, e = strategyEdges().length;
+      return Object.assign({}, j, { status: n ? '成功' : '待执行', last: n ? (strategyAssets()[0].at || '—') : '—', ver: n ? 'KG-V1.5' : '—',
+        note: n ? ('已把 ' + n + ' 个共建策略写入图谱（含 ' + e + ' 条「策略 → 适用物料」关系）') : j.note });
+    });
+  }
+  function graphVersions() { return gvers(); }
   function graphRecords() { return GRECORDS; }
-  function currentGraph() { return GVERS.filter(function (v) { return v.v === GSTATE.live; })[0] || GVERS[0]; }
+  function currentGraph() {
+    var vs = gvers();
+    return vs.filter(function (v) { return v.status.indexOf('当前有效') >= 0; })[0] || vs[0];
+  }
   function graphChecks() {
     var gm = graphModel(), t = gm.totals;
     var noBasisEdges = B.GRAPH.edges.filter(function (e) { return !e.basis || !e.src; }).length;
@@ -483,6 +539,9 @@
         locate: zeroInst.length ? zeroInst.map(function (r) { return r.id + ' ' + r.name + '（缺实例）'; }).join('；') : '全部定义均有实例' },
       { item: '关系来源与依据完整', result: noBasisEdges ? noBasisEdges + ' 条缺来源/依据' : '全部具备', state: noBasisEdges ? '预警' : '通过', locate: '图谱关系明细' },
       { item: '指标关系语义与确认状态', result: MRELS.length + ' 条（待确认 ' + pendingRels + ' 条 · AI推测）', state: pendingRels ? '待处理' : '通过', locate: '指标引擎 → 指标关系' },
+      { item: '策略节点覆盖（v0.10）', result: strategyAssets().length + ' 个共建策略 → 图谱策略节点 ' + strategyNodes().length + ' 个 ｜ 策略适用关系 ' + strategyEdges().length + ' 条',
+        state: strategyAssets().length ? '通过' : '待处理',
+        locate: strategyAssets().length ? '策略停用后其关系自动标记「已失效」' : '尚无共建策略资产：在「策略共建」保存并发布策略后执行「策略节点增量更新」' },
       { item: '对象关系待确认实例', result: pendObj + ' 条（含 AI 推测）', state: pendObj ? '待处理' : '通过', locate: '业务画像 → 关系网络（虚线）' }
     ];
   }
@@ -707,6 +766,7 @@
     /* 图谱引擎 */
     graphJobs: graphJobs, graphVersions: graphVersions, graphRecords: graphRecords, graphModel: graphModel,
     graphChecks: graphChecks, runGraphJob: runGraphJob, currentGraph: currentGraph,
+    strategyNodes: strategyNodes, strategyEdges: strategyEdges, allNodes: allNodes, allEdges: allEdges,
     /* 建模验证 / 实际建模 */
     bmChecks: bmChecks, bmRuns: bmRuns, bmState: bmState, runBuild: runBuild,
     /* 依赖门 / 追溯 / 画像评分 */

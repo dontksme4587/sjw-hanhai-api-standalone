@@ -131,10 +131,11 @@ console.log('== 三引擎体系（v0.6） ==');
 
   /* ---- 关系定义 vs 关系实例 ---- */
   var rs = E.relStats();
-  ck(rs.length === 7, '关系定义 7 条（供应 / BOM / 替代 / 销售 / 委外生产 / 库存归属 / 采购履约）');
+  ck(rs.length === 8, '关系定义 8 条（供应 / BOM / 替代 / 销售 / 委外生产 / 库存归属 / 采购履约 / **策略适用范围（v0.10）**）');
   ck(rs.every(function (r) { return r.consistent || r.gapNote || r.missing; }), '定义预期实例数与图谱实际边数：一致或已如实说明原因（' +
     rs.map(function (r) { return r.id + '=' + r.graph + (r.consistent ? '' : '≠' + r.expect); }).join(' ') + '）');
-  ck(rs.filter(function (r) { return r.graph === 0; }).length === 1, 'RLD-04 销售关系 0 实例：客户主数据未接入，如实标注缺失');
+  var rld04 = rs.filter(function (r) { return r.id === 'RLD-04'; })[0];
+  ck(rld04 && rld04.graph === 0 && String(rld04.missing || '').indexOf('客户') >= 0, 'RLD-04 销售关系 0 实例：客户主数据未接入，如实标注缺失');
 
   /* ---- 三级：知识图谱引擎 ---- */
   var gm = E.graphModel();
@@ -240,4 +241,331 @@ console.log('== 分析模型收敛 + 图谱依赖门（v0.5 → v0.6） ==');
   var sum = cx.rows.reduce(function (a, r) { return a + cx.cols.reduce(function (b, c) { return b + cx.matrix[r][c].length; }, 0); }, 0);
   ck(cx.official === true && cx.total === sum, '③ 交叉分析只用双方正式标签：交集 ' + cx.total + ' = 矩阵合计 ' + sum);
   console.log('  —— 分析模型自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.7 新增 / v0.8 沿用：策略共建（用户与 AI 共建策略）自检 ---------------- */
+console.log('== 策略共建（v0.7 引入 · v0.8 布局 · v0.9 补齐场景 3–6） ==');
+(function () {
+  global.document = global.document || { addEventListener: function () {}, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+  global.U = global.U || {};
+  ['register', 'esc', 'tag', 'toast', 'drawer', 'showEvidence', 'paintView', 'closeModal', 'modal', 'kpiRow', 'table', 'statusTag'].forEach(function (k) {
+    if (!global.U[k]) global.U[k] = function () { return ''; };
+  });
+  global.U.esc = String;
+  require('./strategy-lab.js');
+  var S = global.SLAB, E = global.ENG, B = global.MOCK, fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+
+  /* 1. 业务域与场景 */
+  ck(S.DOMAINS.length === 6, '业务域 6 项（全部 + 销售/采购/仓储/生产/供应商关系管理），不是策略类别');
+  ck(S.SCENARIOS.length === 6, '六个演示场景已登记');
+  ck(S.SCENARIOS.filter(function (s) { return s.impl; }).length === 6, '六个场景全部已实现（场景 1/2 于 v0.7、3–6 于 v0.9 补齐）');
+
+  /* 2. 规则式理解与追问 */
+  var q1 = '这批材料最近缺料比较频繁，安全库存是否需要调整？';
+  var it1 = S._pure.interpret(q1, 'warehouse');
+  ck(!it1.needAsk && it1.topic === 'safety' && it1.scopeCodes.length > 0,
+    '「安全库存」问题被正确理解为主题 safety，且对象范围非空（' + it1.scopeCodes.length + ' 项）');
+  ck(it1.topic === 'safety' && it1.objType === '材料' && it1.domains.indexOf('warehouse') >= 0,
+    '对象=' + it1.objType + '｜业务域=' + it1.domains.map(S.domainName).join('/') + '｜范围=' + it1.scopeCodes.length + ' 项');
+  var q2 = '过度依赖一家供应商，份额要不要调？';
+  var it2 = S._pure.interpret(q2, 'supplier');
+  ck(it2.topic === 'share' && it2.scopeCodes.length > 0, '「份额 / 过度依赖」问题被识别为主题 share（' + it2.scopeCodes.length + ' 项战略级材料）');
+  var it3 = S._pure.interpret('你好', 'all');
+  ck(it3.needAsk === true, '问题不含可识别主题时不生成策略，改为追问（规则式）');
+
+  /* 3. 分析条件检查（与三引擎依赖门同源） */
+  var cd = S._pure.conditions('safety');
+  ck(cd.metrics.length > 0 && cd.rels.length > 0, '条件检查返回所需指标 ' + cd.metrics.length + ' 项与关系定义 ' + cd.rels.length + ' 条');
+  ck(!!cd.graph.v && !!cd.versions.metric && !!cd.versions.data, '条件检查绑定版本：图谱 ' + cd.graph.v + '｜指标 ' + cd.versions.metric + '｜数据 ' + cd.versions.data);
+
+  /* 4. 草案与验证（只算可算指标） */
+  var codes = S._pure.scopeList('gap');
+  var d1 = S._pure.draftOf('safety', codes);
+  ck(!!d1 && d1.form === 'param' && d1.rows.length > 0, '参数型草案生成：' + d1.rows.length + ' 项需调整（共 ' + codes.length + ' 项范围内材料）');
+  ck(d1.rows.every(function (r) { return parseFloat(String(r[4])) >= parseFloat(String(r[3])); }), '建议覆盖天数均不低于当前值（安全库存只上调或不调）');
+  var v1 = S._pure.verifyOf('safety', codes, d1, cd, {});
+  ck(v1.rows.length >= 2 && ['验证通过', '验证未通过', '验证不充分', '待业务确认', '未验证'].indexOf(v1.state) >= 0,
+    '安全库存验证产出 ' + v1.rows.length + ' 项可算指标，状态=' + v1.state);
+  ck(v1.rows.every(function (r) { return String(r[1]) !== 'NaN' && String(r[2]) !== 'NaN'; }), '验证输出无 NaN（缺料周数 / 覆盖天数均为真实回测结果）');
+  var d2 = S._pure.draftOf('share', S._pure.scopeList('strategic'));
+  var v2 = S._pure.verifyOf('share', S._pure.scopeList('strategic'), d2, S._pure.conditions('share'), {});
+  ck(d2.form === 'param' && v2.rows.length >= 2, '份额调整草案与验证可产出（单源 ' + d2.singleCnt + ' 项 / 多源 ' + d2.multiCnt + ' 项）');
+  ck(v2.pending.length > 0, '系统外事实（供应商是否接受份额 / 未来产能）标为待业务确认，未伪装为已验证');
+
+  /* 5. 保存为策略资产 + 验证报告 */
+  var st = S.state;
+  st.interpret = it1; st.cond = cd; st.base = S._pure.basis('safety', codes);
+  st.draft = d1; st.verify = v1; st.verSeq = 1; st.curAdd = {};
+  var sv = S.saveAsset();
+  ck(!!sv.ok && sv.ok.id === 'SA-0001', '保存为策略资产 → ' + (sv.ok ? sv.ok.id : JSON.stringify(sv)));
+  ck(S.assets().length === 1 && S.reports().length === 1, '策略资产库与验证报告库各 +1（' + S.reports()[0].id + ' 绑定策略版本 ' + S.reports()[0].assetVersion + '）');
+  ck(S.reports()[0].versions.metric === cd.versions.metric && S.reports()[0].graph === cd.graph.v, '验证报告绑定当时的指标 / 数据 / 图谱版本，可追溯');
+
+  /* 6. 未验证策略不允许保存 */
+  var st2 = { interpret: it1, draft: d1, verify: null, verSeq: 1 };
+  var bak = st.verify; st.verify = null;
+  var r2 = S.saveAsset();
+  ck(!!r2.err, '未执行验证时拒绝保存（' + r2.err + '）');
+  st.verify = bak;
+
+  /* 7. 参数性质初判与建议值联动 */
+  var natS = S.paramNatureStats();
+  ck(natS.total === B.PARAMS.length && natS.biz + natS.strat === natS.total,
+    '参数性质初判覆盖全部 ' + natS.total + ' 项（业务参数 ' + natS.biz + ' / 策略参数 ' + natS.strat + '，待业务确认 ' + natS.unsure + '）');
+  var pMq = B.PARAMS.filter(function (p) { return p.id === 'PA-MQ-M001'; })[0];
+  var pSs = B.PARAMS.filter(function (p) { return p.id === 'PA-SS-M001'; })[0];
+  var pAbc = B.PARAMS.filter(function (p) { return p.id === 'PA-ABC-01'; })[0];
+  ck(S.paramNature(pMq).nature === '业务参数', 'PA-MQ-M001（MOQ，来源=采购合同主数据）判为业务参数 → AI 不得自行修改');
+  ck(S.paramNature(pSs).nature === '策略参数', 'PA-SS-M001（安全库存，来自计算口径）判为策略参数 → 需验证确认');
+  ck(S.paramNature(pAbc).nature === '策略参数', 'PA-ABC-01（模型参数）判为策略参数');
+  var hitCode = codes[0];
+  var pHit = B.PARAMS.filter(function (p) { return p.id === 'PA-SS-' + hitCode; })[0];
+  var sug = S.paramSuggest(pHit);
+  ck(!!sug && sug.from === 'SA-0001', '策略资产保存后，参数页可按对象读到 AI 建议值：' + pHit.id + ' → ' + (sug ? sug.value + '（来自 ' + sug.from + ' · ' + sug.state + '）' : '—'));
+  var pOther = B.PARAMS.filter(function (p) { return /^PA-SS-/.test(p.id) && codes.indexOf(p.id.split('-')[2]) < 0; })[0];
+  ck(!pOther || !S.paramSuggest(pOther), '未被该资产覆盖的对象不显示建议值（逐对象取值，不摊派均值）' + (pOther ? '：验证对象 ' + pOther.id : '（该场景下无未覆盖对象，跳过）'));
+  S.paramConfirm(pHit.id, sug.value, '自检：按共建结果确认');
+  ck(S.paramLogs(pHit.id).length === 1, '确认建议值留有记录（时间 / 值 / 原因）');
+
+  /* 8. 兼容性：历史策略与旧数据未被改写 */
+  ck(B.STRATEGIES.length === 16 && B.STRATEGIES[0].id === 'ST-01' && B.CANDIDATES.length === 4,
+    '历史策略 ST-01..16（16 条）与候选策略 CD-01..04（4 条）保持原样，未被改写');
+  ck(typeof E.trace === 'function', '证据链复用 ENG.trace（未新造一套）');
+
+  console.log('  —— 策略共建自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.9 新增：场景 3–6 + 资产操作与状态流转 + 下游 id+版本引用 自检 ---------------- */
+console.log('== 策略闭环补齐（v0.9） ==');
+(function () {
+  var S = global.SLAB, E = global.ENG, B = global.MOCK, fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+
+  /* 1. 六个场景全部可跑 */
+  ck(S.SCENARIOS.filter(function (s) { return s.impl; }).length === 6, '六个演示场景全部实现（v0.9 补齐场景 3–6）');
+
+  /* 2. 场景 3 长周期（管理型） */
+  var it3 = S._pure.interpret('如何降低长周期材料对生产计划的影响？', 'procure');
+  ck(it3.topic === 'longLead', '场景 3 被识别为主题 longLead（' + it3.scopeCodes.length + ' 项长周期材料）');
+  var d3 = S._pure.draftOf('longLead', it3.scopeCodes);
+  ck(d3.form === 'mgmt' && (d3.metrics || []).length >= 5 && (d3.measures || []).length >= 3,
+    '管理型草案结构完整：关键数字 ' + d3.metrics.length + ' 项 / 原则 ' + d3.principles.length + ' 条 / 措施 ' + d3.measures.length + ' 条 / 参数 ' + d3.keyParams.length + ' 条');
+  ck(d3.metrics.every(function (m) { return m[1] !== undefined && String(m[1]).indexOf('NaN') < 0; }), '关键数字无 NaN（全部来自真实计算）');
+  var v3 = S._pure.verifyOf('longLead', it3.scopeCodes, d3, S._pure.conditions('longLead'), {});
+  ck(v3.rows.length >= 3 && ['验证通过', '验证未通过', '验证不充分', '待业务确认'].indexOf(v3.state) >= 0,
+    '长周期验证：' + v3.rows[0][0] + ' ' + v3.rows[0][1] + ' → ' + v3.rows[0][2] + '｜状态=' + v3.state);
+
+  /* 3. 场景 4 呆滞（分层金额自洽） */
+  var it4 = S._pure.interpret('如何降低呆滞库存，同时避免影响生产？', 'warehouse');
+  var d4 = S._pure.draftOf('stale', it4.scopeCodes);
+  ck(it4.topic === 'stale' && d4.form === 'mgmt', '场景 4 被识别为主题 stale（' + it4.scopeCodes.length + ' 项呆滞/积压）');
+  ck(Math.abs((d4.use + d4.alt + d4.dis) - d4.sumV) < 1, '分层金额自洽：可消耗 ' + (d4.use / 10000).toFixed(1) + ' + 可替代 ' + (d4.alt / 10000).toFixed(1) + ' + 待处置 ' + (d4.dis / 10000).toFixed(1) + ' = 占用 ' + (d4.sumV / 10000).toFixed(1) + ' 万元');
+
+  /* 4. 场景 5 齐套（数字来自委外订单） */
+  var it5 = S._pure.interpret('委外生产经常因为材料不齐套而延误，应该如何改善？', 'production');
+  var d5 = S._pure.draftOf('kitting', it5.scopeCodes);
+  ck(it5.topic === 'kitting' && d5.form === 'mgmt' && d5.total === B.WOS.length,
+    '场景 5 读委外订单 ' + d5.total + ' 单，其中齐套率 <95% 的 ' + d5.badCnt + ' 单（平均齐套率 ' + d5.avg.toFixed(1) + '%）');
+  var v5 = S._pure.verifyOf('kitting', it5.scopeCodes, d5, S._pure.conditions('kitting'), {});
+  ck(v5.rows.length >= 3, '齐套验证产出 ' + v5.rows.length + ' 项可算指标（状态=' + v5.state + '，可补救订单 ' + d5.fixableCnt + ' 单）');
+
+  /* 5. 场景 6 MOQ（参数型，拆批后超采归零） */
+  var it6 = S._pure.interpret('部分材料 MOQ 偏高，造成库存积压，应该如何调整？', 'procure');
+  var d6 = S._pure.draftOf('moq', it6.scopeCodes);
+  ck(it6.topic === 'moq' && d6.form === 'param' && d6.rows.length > 0, '场景 6 参数型草案：MOQ 偏高材料 ' + d6.rows.length + ' 项（超采 ' + d6.money + ' 万元）');
+  var v6 = S._pure.verifyOf('moq', it6.scopeCodes, d6, S._pure.conditions('moq'), {});
+  ck(v6.rows.some(function (r) { return String(r[0]).indexOf('超采金额') >= 0 && String(r[2]) === '0 万元'; }), 'MOQ 拆批后超采金额 → 0（可算）');
+
+  /* 6. 资产操作：适用对象 + 状态流转 + 拟停用后不再被下游读取 */
+  var st = S.state;
+  st.interpret = it3; st.cond = S._pure.conditions('longLead'); st.base = S._pure.basis('longLead', it3.scopeCodes);
+  st.draft = d3; st.verify = v3; st.verSeq = 1; st.curAdd = {};
+  var sv = S.saveAsset();
+  ck(!!sv.ok && (sv.ok.objects || []).length > 0, '管理型资产保存成功：' + (sv.ok ? sv.ok.id + '，适用对象 ' + sv.ok.objects.length + ' 项' : JSON.stringify(sv)));
+  var a = sv.ok, probe = a.objects[0];
+  ck(S.assetsFor(probe).some(function (x) { return x.id === a.id; }), '下游按对象可查「适用共建策略」：' + probe + ' → ' + S.assetsFor(probe).map(function (x) { return x.id; }).join('/'));
+  S.setAssetStatus(a.id, '已发布', '自检：发布');
+  ck(a.status === '已发布' && (a.changeLog || []).length >= 1, '状态流转 已确认 → 已发布 且留痕（' + a.changeLog[0].from + ' → ' + a.changeLog[0].to + '）');
+  var v0 = a.version;
+  S.newVersion(a.id, '自检：调整');
+  ck(a.version !== v0 && a.status === '草案', '创建新版本：' + v0 + ' → ' + a.version + '（状态回到草案，历史版本保留）');
+  S.setAssetStatus(a.id, '已停用', '自检：停用');
+  ck(!S.assetsFor(probe).some(function (x) { return x.id === a.id; }), '停用后该策略不再被下游读取（assetsFor 已排除 ' + a.id + '）');
+
+  /* 7. 下游引用升级为 id + 版本（原文本保留） */
+  var pa = B.prepAdvice({ weeks: 8 });
+  var withRefs = pa.filter(function (r) { return (r.strategyRefs || []).length > 0; });
+  ck(withRefs.length === pa.length, '备料建议 ' + pa.length + ' 条全部带「id + 版本」引用（strategyRefs）');
+  var s0 = withRefs[0].strategyRefs[0];
+  ck(!!s0.id && !!s0.version && !!s0.name, '引用结构 = ' + s0.id + ' ' + s0.name + '（' + s0.version + '）');
+  ck(typeof withRefs[0].strategyRef === 'string' && withRefs[0].strategyRef.length > 0, '原文本字段 strategyRef 保留（向后兼容）');
+  var miss = pa.filter(function (r) { return r.strategyRefs.some(function (x) { var t = B.STRATEGIES.filter(function (y) { return y.id === x.id; })[0]; return !t || t.version !== x.version; }); });
+  ck(miss.length === 0, '引用版本与策略库一致（无过期版本引用）');
+
+  console.log('  —— v0.9 策略闭环自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.10 新增：口径集中 + 参数审批链 + 生效范围可编辑 + 效果回流 + 图谱联动 自检 ---------------- */
+console.log('== 策略闭环收口（v0.10） ==');
+(function () {
+  var S = global.SLAB, E = global.ENG, B = global.MOCK, fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+
+  /* 1. 口径与阈值集中定义；场景数字服从口径 */
+  ck(Object.keys(S.RULES).length >= 10, '口径与阈值集中定义（' + Object.keys(S.RULES).length + ' 项，页面可查看）');
+  var itL = S._pure.interpret('如何降低长周期材料对生产计划的影响？', 'procure');
+  var dL = S._pure.draftOf('longLead', itL.scopeCodes);
+  ck(dL.early > 0 && dL.keyParams[0].indexOf('提前期 × ' + (S.RULES.earlyWindowPct * 100) + '%') >= 0,
+    '长周期提前采购窗口服从口径：' + dL.early + ' 天（提前期 × ' + (S.RULES.earlyWindowPct * 100) + '%）');
+  var dS1 = S._pure.draftOf('safety', S._pure.scopeList('gap'));
+  ck(dS1.rows.every(function (r) { return parseFloat(String(r[4])) <= Math.max(parseFloat(String(r[3])), S.RULES.safetyCapDays) + 1; }),
+    '安全库存建议不超过口径上限 max(当前值, ' + S.RULES.safetyCapDays + ' 天)');
+
+  /* 2. 参数审批链：策略参数确认生效 / 业务参数只能走变更申请 */
+  var live = S.assets().filter(function (a) { return a.status.indexOf('已停用') < 0 && (a.params || []).length; })[0];
+  var pre = String(live.params[0].id).replace('*', '');
+  var cand = live.objects.filter(function (c) { return !!B.PARAMS.filter(function (p) { return p.id === pre + c; })[0]; })[1];
+  ck(!!cand, '从资产生效范围里找到可用于审批链验证的参数对象：' + cand);
+  var pid2 = pre + cand;
+  ck(S.paramState(pid2).state === '未确认', '新参数初始状态：未确认（' + pid2 + '）');
+  var ap1 = S.paramApprove(pid2, '自检：确认生效');
+  ck(ap1 && ap1.state.indexOf('已批准') >= 0, '策略参数确认 → ' + S.paramState(pid2).state + '（记录 ' + S.paramLogs(pid2).length + ' 条）');
+  var rj = S.paramApprove('PA-MQ-M001', 'x');
+  ck(rj && rj.err && rj.err.indexOf('业务参数') >= 0, '业务参数拒绝 AI 覆盖：' + (rj && rj.err));
+  ck((S.paramChangeApply('PA-MQ-M001', 300, '', 'x') || {}).err, '业务参数变更缺「依据来源」被拒');
+  var ch1 = S.paramChangeApply('PA-MQ-M001', 300, '采购合同补充协议', '自检：按合同调整');
+  ck(ch1 && ch1.state === '待审批', '业务参数变更申请 → 待审批（依据来源：' + ch1.source + '）');
+  ck((S.paramChangeDecide('PA-MQ-M001', true, '自检批准') || {}).state === '已批准（人工）', '业务参数变更经人工审批 → 已批准（原型内不改写主数据）');
+  S.paramReject(pid2, '自检：驳回');
+  ck(S.paramState(pid2).state === '已驳回', '驳回建议值 → 已驳回（参数保持当前值）');
+
+  /* 3. 效果验证与回流 */
+  S.paramApprove(pid2, '自检：再次确认用于效果检查');
+  var ef = S.effectCheck(live.id);
+  ck(ef && ef.total > 0 && ef.landed > 0, '效果检查：' + ef.state + '（已落地 ' + ef.landed + '/' + ef.total + '）');
+  var fu = S.makeFollowUp(live.id, '自检：偏差待处理');
+  ck(fu && fu.id.indexOf('FU-') === 0 && S.followUps().length === 1, '生成优化任务 ' + (fu && fu.id) + '（可一键带回策略共建）');
+
+  /* 4. 生效范围可编辑（含留痕与最小校验） */
+  var rr = S.setAssetObjects(live.id, ['M001', 'M002'], '自检：缩小生效范围');
+  ck(rr && rr.objects.length === 2 && rr.changeLog[0].action === '修改生效范围', '生效范围可编辑并留痕：' + rr.objects.join(' / '));
+  ck(!!(S.setAssetObjects(live.id, [], 'x') || {}).err, '生效范围为空被拒（至少保留 1 个对象）');
+
+  /* 5. 来源策略停用 → 参数建议自动失效 */
+  S.setAssetStatus(live.id, '已发布', '自检：发布');
+  ck(S.paramSuggest(S.paramOf(pid2)) !== null, '已发布策略可继续提供参数建议');
+  S.setAssetStatus(live.id, '已停用', '自检：停用');
+  ck(S.paramSuggest(S.paramOf(pid2)) === null && S.paramState(pid2).state.indexOf('已失效') >= 0,
+    '来源策略停用 → 参数建议自动失效（' + S.paramState(pid2).state + '）');
+
+  /* 6. 图谱联动：策略节点 + 策略适用范围关系 + 版本与任务 */
+  ck(E.strategyNodes().length >= 2 && E.strategyEdges().length > 0,
+    '共建策略进图谱：策略节点 ' + E.strategyNodes().length + ' 个 / 策略适用关系 ' + E.strategyEdges().length + ' 条');
+  ck(E.currentGraph().v === 'KG-V1.5' && E.currentGraph().status.indexOf('含策略节点') >= 0,
+    '图谱版本自动升至 ' + E.currentGraph().v + '（' + E.currentGraph().status + '）');
+  var r08 = E.relStats().filter(function (r) { return r.id === 'RLD-08'; })[0];
+  ck(r08 && r08.consistent, '新增关系定义 RLD-08「策略适用范围关系」：定义预期 ' + (r08 && r08.expect) + ' = 图谱实际 ' + (r08 && r08.graph));
+  var j4 = E.graphJobs().filter(function (j) { return j.id === 'JOB-K04'; })[0];
+  ck(j4 && j4.status === '成功' && j4.ver === 'KG-V1.5', '图谱任务 JOB-K04「策略节点增量更新」→ ' + (j4 && j4.status) + ' / ' + (j4 && j4.ver));
+  ck(E.graphChecks().some(function (c) { return c.item.indexOf('策略节点覆盖') >= 0; }), '图谱构建检查新增「策略节点覆盖」项');
+  ck(E.strategyEdges().some(function (e) { return e.status === '已失效'; }), '停用策略的适用范围关系标记「已失效」（不冒充有效）');
+
+  /* 7. 六个场景回归 */
+  ck(['safety', 'share', 'longLead', 'stale', 'kitting', 'moq'].every(function (t) {
+    var sc = { safety: 'gap', share: 'strategic', longLead: 'longLead', stale: 'stale', kitting: 'all', moq: 'all' }[t];
+    return !!S._pure.draftOf(t, S._pure.scopeList(sc));
+  }), '六个场景草案仍全部可生成（v0.9 回归）');
+
+  console.log('  —— v0.10 收口自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.11 新增：平台标准对象模板库 + 企业启用对象 + 自定义分组 + 扩展属性 + 模板升级 自检 ---------------- */
+console.log('== 业务对象模板库与分组（v0.11） ==');
+(function () {
+  require('./object-templates.js');
+  var T = global.OBJTPL, fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+
+  /* 1. 平台标准模板库 */
+  ck(T.templates().length === 17, '平台标准业务对象模板 ' + T.templates().length + ' 个');
+  var tc = T.typeCounts();
+  ck(tc['核心业务实体'] === 7 && tc['业务结构与关系'] === 3 && tc['业务事务'] === 4 && tc['业务计划'] === 3,
+    '模板类型分布：核心实体 ' + tc['核心业务实体'] + ' / 结构关系 ' + tc['业务结构与关系'] + ' / 事务 ' + tc['业务事务'] + ' / 计划 ' + tc['业务计划']);
+  ck(T.domains.length === 7 && Object.keys(T.domainCounts()).length === 7, '业务领域筛选 7 类：' + Object.keys(T.domainCounts()).join('/'));
+  var t1 = T.tpl('BO-MATERIAL');
+  ck(t1.attrs.length >= 8 && t1.relations.length >= 4 && t1.deps !== undefined && !!t1.sources && !!t1.pk,
+    '材料模板含标准属性 ' + t1.attrs.length + ' / 标准关系 ' + t1.relations.length + ' / 依赖 / 推荐来源 / 业务主键');
+  ck(T.templates().every(function (t) { return t.attrs.length && t.deps !== undefined && t.version && t.status; }),
+    '每个模板都含完整定义（属性 / 关系 / 依赖 / 版本 / 状态）');
+  ck(T.tpl('BO-BOM').notes && T.tpl('BO-SUPPLIER-MATERIAL').notes && T.tpl('BO-MATERIAL-SUBSTITUTE').notes,
+    'BOM / 供货 / 替代标记为「结构关系」，保留关系语义（不做成普通对象）');
+
+  /* 2. 启用对象与建模状态 */
+  ck(T.tenant().length === 13, '企业已启用对象 ' + T.tenant().length + ' 个（其余模板未启用）');
+  var st = T.statusCounts();
+  ck(st['已建模'] > 0 && st['未映射'] > 0 && st['待建模'] > 0 && st['数据异常'] > 0 && st['依赖未满足'] > 0,
+    '建模状态存在差异：' + JSON.stringify(st));
+  ck(T.objStatus('OBJ-SO') === '依赖未满足', '销售订单状态 = 依赖未满足（依赖的客户对象未启用）');
+  ck(T.depsMissing('BO-SALES-ORDER').length === 1, '依赖识别：BO-SALES-ORDER 缺依赖 ' + T.depsMissing('BO-SALES-ORDER').join('/'));
+  ck(T.obj('OBJ-PR').inst === 0 && T.objStatus('OBJ-PR') === '未映射', '未映射对象不虚构实例：OBJ-PR 实例数为 0');
+
+  /* 3. 启用对象（依赖联动 / 重复启用保护） */
+  var e1 = T.enable('BO-CUSTOMER');
+  ck(e1.ok && e1.ok.code === 'OBJ-CUS', '启用平台模板 → 生成企业对象 ' + (e1.ok && e1.ok.code));
+  ck(T.objStatus('OBJ-SO') !== '依赖未满足', '启用客户后，销售订单依赖自动满足 → ' + T.objStatus('OBJ-SO'));
+  ck(!!(T.enable('BO-CUSTOMER') || {}).err, '已启用对象不可重复创建：' + (T.enable('BO-CUSTOMER') || {}).err);
+  var e2 = T.enable('BO-SALES-PLAN');
+  ck(e2.ok && e2.ok.code === 'OBJ-PLAN-SALE', '依赖已满足的模板直接启用 → ' + (e2.ok && e2.ok.code));
+
+  /* 4. 平台标准属性 vs 企业扩展属性 */
+  ck(T.stdAttrs('OBJ-MAT').length === 10, '材料平台标准属性 ' + T.stdAttrs('OBJ-MAT').length + ' 项（企业基线 v1.0，只读）');
+  ck(T.customAttrs('OBJ-MAT').length === 2, '材料企业扩展属性 ' + T.customAttrs('OBJ-MAT').length + ' 项（独立存储）');
+  ck(!!(T.addCustomAttr('OBJ-MAT', { name: '材料名称' }) || {}).err, '不允许重复创建同一属性（与平台标准属性重名被拒）');
+  var na = T.addCustomAttr('OBJ-MAT', { name: '自检扩展属性', type: '布尔', desc: '自检用' });
+  ck(na.ok && T.customAttrs('OBJ-MAT').length === 3, '新增企业扩展属性 → ' + (na.ok && na.ok.name));
+  T.setCustomAttrStatus('OBJ-MAT', na.ok.id, '停用');
+  ck(T.customAttrs('OBJ-MAT').filter(function (a) { return a.id === na.ok.id; })[0].status === '停用', '企业扩展属性可停用（不影响平台标准属性）');
+
+  /* 5. 自定义分组：增 / 改 / 删 / 排序 / 移动 */
+  var g = T.createGroup('自检分组', '自检用', '◇');
+  ck(g.ok && T.groups().length === 6, '新建自定义分组 → ' + (g.ok && g.ok.name));
+  ck(!!(T.createGroup('自检分组') || {}).err, '同名分组被拒：' + (T.createGroup('自检分组') || {}).err);
+  var mv = T.moveObject('OBJ-LOC', g.ok.id);
+  ck(mv.ok && T.groupCount(g.ok.id) === 1, '对象移动到分组：OBJ-LOC → ' + (mv.ok && mv.groupName));
+  ck(T.groupCount('') === 2, '移动后「未分组」对象数 ' + T.groupCount(''));
+  var mg = T.moveGroup(g.ok.id, 'up');
+  ck(mg.ok, '分组排序（上移）：' + (mg.ok && mg.order.join(' → ')));
+  var rn = T.renameGroup(g.ok.id, '自检分组改名');
+  ck(rn.ok && rn.ok.name === '自检分组改名', '重命名分组 → ' + (rn.ok && rn.ok.name));
+  var rm = T.removeGroup(g.ok.id);
+  ck(rm.ok && rm.moved === 1 && T.obj('OBJ-LOC').group === '', '删除分组：' + rm.moved + ' 个对象回到「未分组」，对象未被删除');
+  ck(!!T.obj('OBJ-LOC') && T.stdAttrs('OBJ-LOC').length > 0, '删除分组后对象仍在（属性 / 关系未丢失）');
+
+  /* 6. 模板版本与升级 */
+  ck(T.versionState('OBJ-MAT').hasNew && T.versionState('OBJ-MAT').latest === '1.1', '材料模板存在平台新版本 v' + T.versionState('OBJ-MAT').latest + '（企业当前 v' + T.versionState('OBJ-MAT').current + '）');
+  ck(T.newVersionList().length === 2, '存在新版本的启用对象：' + T.newVersionList().map(function (o) { return o.name; }).join(' / '));
+  ck(T.versionState('OBJ-MAT').changes.length >= 1 && T.versionState('OBJ-MAT').changes[0].items.length >= 1,
+    '模板版本变更记录：' + T.versionState('OBJ-MAT').changes[0].items.length + ' 项（不自动覆盖）');
+  ck(!!(T.applyUpgrade('OBJ-MAT') || {}).err, '未确认时不允许应用模板升级：' + (T.applyUpgrade('OBJ-MAT') || {}).err);
+  var extBefore = T.customAttrs('OBJ-MAT').length;
+  var up = T.applyUpgrade('OBJ-MAT', true);
+  ck(up.ok && T.stdAttrs('OBJ-MAT').length === 11, '确认应用升级：v' + (up.ok && up.from) + ' → v' + (up.ok && up.to) + '，标准属性 ' + T.stdAttrs('OBJ-MAT').length + ' 项');
+  ck(T.customAttrs('OBJ-MAT').length === extBefore, '模板升级后企业扩展属性 ' + extBefore + ' 项保持不变（未被删除）');
+
+  /* 7. 概念边界：对象分组 ≠ 业务分类；分析模型标签不在对象管理维护 */
+  ck(!T.templates().some(function (t) { return /ABC|XYZ|卡拉杰克/.test(t.name); }),
+    '对象模板库不含 ABC / XYZ / 卡拉杰克（分析模型标签，由模型运行产生）');
+
+  /* 8. 持久化与恢复初始演示态 */
+  T.persist(); T.restore();
+  ck(T.tenant().length === 13 && T.groups().length === 5 && T.obj('OBJ-MAT').tplVersion === '1.0' && T.obj('OBJ-MAT').group === 'G-PROD',
+    '恢复初始演示态：对象 13 / 分组 5 / 模板版本回 v1.0 / 分组归属复位');
+
+  /* 9. 启用时识别依赖未满足并提示（同时启用依赖对象） */
+  var e3 = T.enable('BO-SALES-PLAN');
+  ck(e3.needConfirm && e3.depCodes.indexOf('BO-CUSTOMER') >= 0,
+    '启用销售计划时识别依赖未满足并提示：' + (e3.needConfirm ? e3.deps.join(' / ') : '未提示'));
+  var e4 = T.enable('BO-SALES-PLAN', { withDeps: true });
+  ck(e4.ok && T.isEnabled('BO-CUSTOMER'), '选择「同时启用依赖对象」→ 客户一并启用（草稿状态不冒充已建模）');
+  T.restore();
+  ck(T.tenant().length === 13 && !T.isEnabled('BO-CUSTOMER'), '自检后复位，不影响初始演示态');
+
+  console.log('  —— v0.11 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

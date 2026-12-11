@@ -146,7 +146,8 @@
         (global.ENGV ? global.ENGV.strip(true) : '') +
         '<div class="ai-wrap' + (OUT.collapsed ? ' out-off' : '') + '" style="height:calc(100vh - 176px)">' +
         '<div class="chat"><div class="chat-head">' + U.tag('AI决策助手', 'b') +
-        '<span class="ev-note">任务是主要交互入口；下方预设任务可直接点击体验六个验收场景</span></div>' +
+        '<span class="ev-note">这里是通用问答 / 态势与诊断（一次性回答）；要形成可沉淀的策略资产，请转「策略共建」</span>' +
+        '<span class="spacer"></span><span class="btn sm ghost" id="aiToSlab" title="把当前问题带到策略共建工作空间（带上下文）">转入策略共建</span></div>' +
         '<div class="chat-log" id="chatLog"></div>' +
         '<div class="presets" id="presets">' + presets.map(function (p) {
           return '<span class="preset" data-preset="' + U.esc(p.id) + '">' + U.esc(p.label) + '</span>';
@@ -164,6 +165,16 @@
       if (send) send.onclick = function () { var v = ask.value.trim(); if (v) { ask.value = ''; submit(v); } };
       if (ask) ask.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var v = ask.value.trim(); if (v) { ask.value = ''; submit(v); } } };
       U.$$('#presets .preset').forEach(function (p) { p.onclick = function () { submit(M.AI.presets().filter(function (x) { return x.id === p.dataset.preset; })[0].label); }; });
+      var toSlab = U.$('#aiToSlab');
+      if (toSlab) toSlab.onclick = function () {
+        var q = '';
+        for (var i = S.history.length - 1; i >= 0; i--) { if (S.history[i].type === 'user') { q = S.history[i].text; break; } }
+        if (!q) { var ta = U.$('#ask'); q = ta ? String(ta.value || '').trim() : ''; }
+        if (!q) { U.toast('先在左侧提出一个业务问题，再转入策略共建'); return; }
+        U.go('strategylab', {});
+        if (global.SLAB) global.SLAB.intake(q, {});
+        U.toast('已把当前问题带入策略共建：' + q.slice(0, 22) + '…');
+      };
       var host = U.$('#view');
       host.onclick = function (e) {
         if (e.target.closest('#outRail')) { toggleOut(false); return; }
