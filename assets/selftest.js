@@ -583,7 +583,7 @@ console.log('== 导航分层（并入 v0.11） ==');
   ck((html.match(/nav-gico/g) || []).length === gcount && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×' + gcount + '）');
   ck(html.indexOf('<nav class="nav open" id="nav">') >= 0, '侧栏默认展开（nav open）');
   var sub = (html.match(/class="nav-item nav-sub"/g) || []).length;
-  ck(sub >= 16, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
+  ck(sub >= 15, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
   ck(!/class="nav-item nav-sub"[^>]*>(<span class="nav-ico")/.test(html), '下层菜单已去掉图标（nav-sub 内无 nav-ico）');
   ck(css.indexOf('.nav-item.nav-sub::before') >= 0 && css.indexOf('content:"•"') >= 0, '下层菜单使用无序项目符号 •');
   ck(/\.nav-gname\{[^}]*font-weight:700/.test(css), '分组标题加粗（font-weight:700）');
@@ -709,10 +709,10 @@ console.log('== 去横向指引与导航精简（v0.15） ==');
   ck(/data-view="datahub"/.test(html) && /data-view="bizobj"/.test(html) && /data-view="bizmodel"/.test(html),
     '「业务建模」分组下 3 个菜单保留（数据接入与治理 / 业务对象管理 / 业务模型管理）');
   ck(/data-view="analytics"/.test(html) && /data-view="strategylab"/.test(html) && /data-view="strategya"/.test(html) &&
-    /data-view="strategyverify"/.test(html) && (html.match(/data-view="strategy" /g) || []).length === 2,
-    '「分析与策略」下 6 个菜单保留（分析模型 / 策略共建 / 策略资产 / 策略验证 / 业务参数与策略参数 / 策略优化与审批）');
+    /data-view="strategyverify"/.test(html) && (html.match(/data-view="strategy" /g) || []).length === 1,
+    '「分析与策略」下菜单保留（分析模型 / 策略共建 / 策略资产 / 策略验证与优化 / 业务参数与策略参数；v0.16 起「策略优化与审批」并入策略验证与优化）');
   ck((html.match(/data-view="profile" /g) || []).length === 3, '「业务画像」下 3 个菜单保留（SKU / 材料 / 供应商画像）');
-  ck(/v0\.15（去掉横向指引/.test(html), 'index.html 标题与版本号为 v0.15');
+  ck(/v0\.1[0-9]（/.test(html), 'index.html 标题与版本号已随版本递增（v0.15 段）');
   ck((R('views-modeling.js').match(/head\('业务对象管理'/g) || []).length === 1,
     '「业务对象管理」页头不再重复渲染（boHub 内重复 head 已移除，仅保留视图层一处）');
   ck(/\.drawer\{[^}]*width:clamp\(560px,48vw,860px\)/.test(R('theme.css')) && /@media \(max-width:820px\)\{ \.drawer\{width:94vw\} \}/.test(R('theme.css')),
@@ -724,4 +724,58 @@ console.log('== 去横向指引与导航精简（v0.15） ==');
   ck(fs.existsSync(__dirname + '/flow-map.html'), '架构图页面副本随版本目录自带（assets/flow-map.html）');
   ck(/\.fm-frame\{/.test(R('theme.css')), 'iframe 承载样式已定义（高度 min(78vh,780px)、圆角、浅底）');
   console.log('  —— v0.15 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.16 新增：策略验证与优化闭环 + 策略升版 自检 ---------------- */
+console.log('== 策略验证与优化闭环（v0.16） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var se = R('strategy-evolve.js'), html = R('../index.html'), strat = R('views-strategy.js'), fm = R('flow-map.html');
+
+  ck(/U\.register\('strategyverify'/.test(se), '「策略验证与优化」视图已重构注册（覆盖原 strategyverify，未新建入口）');
+  ck(['loopPane', 'candidPane', 'learnPane'].every(function (f) { return new RegExp('function ' + f).test(se); }),
+    '三个页签实现：闭环总览 / 候选方案与升版 / 反馈与学习');
+  ck(/VR-\d{4}/.test(se) && /DG-\d{4}/.test(se) && /SG-\d{4}/.test(se) && /CD-\d{4}/.test(se) && /DC-\d{4}/.test(se),
+    '六类数据齐备：效果验证 / AI 诊断 / 优化建议 / 候选方案 / 升版决策 / 三类反馈');
+  ck(!/提交审批|审批通过|审批驳回/.test(se), '不使用「提交审批 / 审批通过 / 审批驳回」等措辞（统一为策略升版）');
+  ck(/确认升版/.test(se) && /调整后升版/.test(se) && /不升版/.test(se) && /暂缓升版/.test(se), '四种人工决策动作齐备');
+  ck(/版本号在正式升版时确定/.test(se), '策略版本号在正式升版时确定（候选方案使用候选编号，不提前冒充正式版本）');
+  ck(/用户决策/.test(se) && /实际执行/.test(se) && /业务结果/.test(se), '三类反馈分开记录（用户决策 / 实际执行 / 业务结果）');
+  ck((se.match(/LC-0\d/g) || []).length >= 3, 'AI 学习三场景齐备（拒绝后结果良好 / 拒绝后缺料 / 升版后效果不佳）');
+  ck(/不重复建设版本管理/.test(se) && /策略资产/.test(se), '明确复用「策略资产」的版本管理，不重复建设');
+  ck(/数据不足，暂时无法判断/.test(se) && /不编造判断|不编造结论/.test(se), '数据不足时明确写「暂时无法判断」，不编造结论');
+  ck(/12 个功能模块/.test(fm) && /no">12</.test(fm) && /策略升版/.test(fm), '架构图新增【12 策略升版】并把模块数更新为 12');
+  ck((html.match(/data-view="strategyverify"/g) || []).length === 1 && /策略验证与优化<\/span>/.test(html), '导航「策略验证」改名为「策略验证与优化」');
+  ck(!/data-tab="opt"/.test(html) && !/策略优化与审批/.test(html), '导航移除「策略优化与审批」入口（合并为一个入口）');
+  ck(!/id: 'opt', label: '策略优化与审批'/.test(strat), '策略视图页签收敛为 2 个（策略体系 / 业务参数与策略参数）');
+  ck(/assets\/strategy-evolve\.js/.test(html), 'index.html 已引入 strategy-evolve.js');
+  ck(/v0\.1[0-9]（/.test(html), 'index.html 标题与版本号已随版本递增（v0.16 段）');
+  console.log('  —— v0.16 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.17 新增：数据质量检查（数据质量治理闭环）自检 ---------------- */
+console.log('== 数据质量检查闭环（v0.17） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var dq = R('data-quality.js'), mod = R('views-modeling.js'), html = R('../index.html');
+
+  ck(/id: 'quality', label: '数据质量检查'/.test(mod), '页签改名：数据质量治理 → 数据质量检查');
+  ck(!/label: '数据质量治理'/.test(mod), '不再出现「数据质量治理」页签名（描述统一为数据质量检查）');
+  ck(/global\.DQ \? global\.DQ\.pane\(\)/.test(mod) && /global\.DQ\.mount\(host\)/.test(mod), '数据质量检查页由新实现渲染（data-quality.js）');
+  ck(['R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-06', 'R-07'].every(function (r) { return dq.indexOf(r) >= 0; }),
+    '检查规则 7 条（确定性 5 条 + 统计检查 2 条）');
+  ck(/规则 ≠ 问题/.test(dq) && /检查规则（规则/.test(dq), '规则与问题记录分开维护');
+  ck(['待确认', '待处理', '处理中', '待复核', '已关闭', '已忽略'].every(function (s) { return dq.indexOf(s) >= 0; }), '六种治理状态齐备');
+  ck(/actsOf/.test(dq) && /重新检查/.test(dq), '治理动作按状态提供，含「重新检查」（复核）');
+  ck(/i\.verify !== 'fail'/.test(dq), '复核可能不通过（未通过则回到待处理）');
+  ck(/未修改原始数据/.test(dq) && /before: before/.test(dq), '原始数据不被覆盖：确认正常/忽略/不适用不改数据，补改记录前后值');
+  ck(/localStorage/.test(dq) && /恢复初始演示态/.test(dq), '状态持久化（localStorage）+ 支持恢复初始演示态');
+  ck(!/DQ-01'[\s\S]{0,160}无 BOM/.test(dq), 'DQ-01（SKU 无 BOM）已移出数据质量问题清单');
+  ck(/已移出问题清单/.test(dq), '页面明确说明移出项及原因（属业务建模范畴）');
+  ck(/属性完整性异常/.test(dq) && /疑似问题/.test(dq), '新增「属性完整性异常」类型与「明确问题 / 疑似问题」级别');
+  ck(/DQ-01/.test(dq) && /DQ-14/.test(dq), '重整后问题记录 14 条（DQ-01..DQ-14，含新增示例）');
+  ck(/assets\/data-quality\.js/.test(html) && /v0\.17（数据质量检查闭环/.test(html), 'index.html 引入脚本且标题与版本号为 v0.17');
+  console.log('  —— v0.17 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

@@ -23,7 +23,7 @@
 
   /* ============================ 1. 数据接入与治理 ============================ */
   var DH_TABS = [{ id: 'sources', label: '数据源管理' }, { id: 'sap', label: 'SAP 连接配置' }, { id: 'objects', label: '数据对象管理' },
-    { id: 'mapping', label: '字段映射' }, { id: 'quality', label: '数据质量治理' }];
+    { id: 'mapping', label: '字段映射' }, { id: 'quality', label: '数据质量检查' }];
   var DE_PTR = '<div class="tip" style="margin-bottom:10px">本模块只做<b>数据接入前的基础配置与质量治理</b>；<b>数据同步任务已独立到「三引擎 → 数据引擎」</b>（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。' +
     '<div class="actions" style="margin-top:8px"><span class="btn primary sm" data-heavy="1">前往 数据引擎 →</span></div></div>';
   var DH_F = { q: '' };
@@ -78,7 +78,7 @@
     render: function (p, tab) {
       tab = tab || 'sources';
       var body = tab === 'sources' ? dhSources() : tab === 'sap' ? dhSap() : tab === 'objects' ? dhObjects()
-        : tab === 'mapping' ? dhMapping() : dhQuality();
+        : tab === 'mapping' ? dhMapping() : (global.DQ ? global.DQ.pane() : dhQuality());
       var dsAbn = Z.datasources.filter(function (d) { return d.status !== '正常'; }).length;
       var jobFail = ENG.dataJobs().filter(function (j) { return j.status === '失败'; }).length;
       var qOpen = Z.quality.filter(function (x) { return x.status === '待处理'; }).length;
@@ -86,10 +86,10 @@
         { label: '数据源', value: Z.datasources.length, sub: '异常 ' + dsAbn, tone: dsAbn ? 'warn' : '' },
         { label: '数据对象', value: Z.objects.length, sub: '含外部输入 FCST' },
         { label: '字段映射', value: Z.mappings.length, sub: '异常 3 · 未启用 1' },
-        { label: '数据引擎 JOB', value: ENG.dataJobs().length, sub: '失败 ' + jobFail, tone: jobFail ? 'bad' : '' },
-        { label: '待处理质量问题', value: qOpen, tone: qOpen ? 'warn' : 'ok' }]);
+        /* v0.17：去掉页级「待处理质量问题」——质量问题统计已由「数据质量检查」页内的质量概况动态给出，避免同屏重复 */
+        { label: '数据引擎 JOB', value: ENG.dataJobs().length, sub: '失败 ' + jobFail, tone: jobFail ? 'bad' : '' }]);
       return head('数据接入与治理', '数据是否可用、有哪些异常、需要处理什么——异常可就地查看受影响对象。', [U.tag('业务建模', 'b'), DEMO],
-        '职责：数据接入前的基础配置、数据源管理与<b>数据质量治理闭环</b>（问题发现 → 治理事项 → 人工处理 → 结果复核）；<b>原型为模拟连接</b>，不触发真实作业。<br><br>' +
+        '职责：数据接入前的基础配置、数据源管理与<b>数据质量检查</b>（规则检查 + 统计检查 → 判断 → 处理 → 复核 → 关闭 的完整闭环）；<b>原型为模拟连接</b>，不触发真实作业。<br><br>' +
         '<b>信息分层</b>：首屏只保留接入健康、异常与待处理事项；数据源技术配置（连接标识 / 认证 / 限流 / 增量水位）、字段映射明细、质量规则按需展开或进入详情。<br><br>' +
         '<b>任务分工</b>：本模块只做接入前配置与质量治理；<b>数据同步任务已独立到「三引擎 → 数据引擎」</b>（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。<br><br>' +
         '<b>口径</b>：数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。') +
@@ -106,11 +106,14 @@
           '数量类指标由统一 MOCK 数据派生（材料 50 · SKU 21 · 供应商 12 · 工厂 4 · PO 50 · 委外 14），与业务画像、图谱、看板保持一致。',
           '数据同步任务已独立到「三引擎 → 数据引擎」（JOB 列表、排程、监控、终止、日志、失败重试、数据版本）。',
           '字段映射共 ' + Z.mappings.length + ' 条：有效 11 / 部分异常 3 / 未启用 1；异常项需业务确认后才能用于建模。',
-          '质量问题共 ' + Z.quality.length + ' 项，其中待处理 ' + qOpen + ' 项；与「数据质量治理」页签计数一致。'
+        '数据质量问题共 ' + (global.DQ ? global.DQ.counts().total : Z.quality.length) + ' 项，其中待确认 ' + (global.DQ ? global.DQ.counts().待确认 : 0)
+          + ' / 待处理 ' + (global.DQ ? global.DQ.counts().待处理 : 0) + ' / 待复核 ' + (global.DQ ? global.DQ.counts().待复核 : 0)
+          + ' 项；与「数据质量检查」页签计数一致（原型内动态计算）。'
         ], { id: 'nt-datahub', brief: '口径与说明：数量派生 / 任务分工 / 映射与质量计数' });
     },
     after: function (host, p, tab) {
       tab = tab || 'sources';
+      if (global.DQ) global.DQ.mount(host);
       U.$$('.tab', host).forEach(function (t) { t.onclick = function () { U.go('datahub', { tab: t.dataset.tab }); }; });
       var c = U.$('#dq-cat', host); if (c) c.onchange = function () { DH_F.q = c.value; U.paintView(); };
       var t1 = U.$('#sapTest', host);
