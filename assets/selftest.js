@@ -577,13 +577,13 @@ console.log('== 导航分层（并入 v0.11） ==');
   var html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   var css = fs.readFileSync(__dirname + '/theme.css', 'utf8');
   var gcount = (html.match(/class="nav-group"/g) || []).length;
-  ck(gcount === 6, '导航首层分组 ' + gcount + ' 个（业务建模 / 三引擎 / 业务画像 / 分析与策略 / 备料与执行 / 经营看板）');
-  ck((html.match(/class="nav-ghead"/g) || []).length === 6, '每个分组都有可收放标题 nav-ghead');
-  ck((html.match(/class="nav-gbody"/g) || []).length === 6, '每个分组都有分组体 nav-gbody');
-  ck((html.match(/nav-gico/g) || []).length === 6 && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×6）');
+  ck(gcount >= 5, '导航首层分组 ' + gcount + ' 个（v0.15 起为 5 个：业务建模 / 三引擎 / 业务画像 / 分析与策略 / 经营看板）');
+  ck((html.match(/class="nav-ghead"/g) || []).length === gcount, '每个分组都有可收放标题 nav-ghead');
+  ck((html.match(/class="nav-gbody"/g) || []).length === gcount, '每个分组都有分组体 nav-gbody');
+  ck((html.match(/nav-gico/g) || []).length === gcount && css.indexOf('.nav-gico') >= 0, '分组标题带图标（nav-gico ×' + gcount + '）');
   ck(html.indexOf('<nav class="nav open" id="nav">') >= 0, '侧栏默认展开（nav open）');
   var sub = (html.match(/class="nav-item nav-sub"/g) || []).length;
-  ck(sub >= 17, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
+  ck(sub >= 16, '下层菜单项 ' + sub + ' 项，全部改为 nav-sub 结构');
   ck(!/class="nav-item nav-sub"[^>]*>(<span class="nav-ico")/.test(html), '下层菜单已去掉图标（nav-sub 内无 nav-ico）');
   ck(css.indexOf('.nav-item.nav-sub::before') >= 0 && css.indexOf('content:"•"') >= 0, '下层菜单使用无序项目符号 •');
   ck(/\.nav-gname\{[^}]*font-weight:700/.test(css), '分组标题加粗（font-weight:700）');
@@ -622,8 +622,8 @@ console.log('== 信息分层与关联指向（v0.12） ==');
   ck((model.split('U.statBar(').length - 1) >= 2 && (eng.split('U.statBar(').length - 1) >= 5 && (mod.split('U.statBar(').length - 1) >= 4,
     '大 KPI 卡改为轻量统计行（model-lab ≥2 / views-engines ≥5 / views-modeling ≥4）');
   ck(/v0\.1[0-9]（/.test(html) && /assets\/theme\.css\?v=\d{8}[a-z]\d/.test(html), 'index.html 标题与资源版本号已随版本递增更新');
-  ck((html.match(/nav-gico"><svg/g) || []).length === 6 && (html.match(/nav-ico"><svg/g) || []).length === 1,
-    '导航图标统一为内联 SVG 线性描边风格（6 个分组 + 1 个首项）');
+  ck((html.match(/nav-gico"><svg/g) || []).length >= 5 && (html.match(/nav-ico"><svg/g) || []).length === 1,
+    '导航图标统一为内联 SVG 线性描边风格（分组图标 + 1 个首项）');
   ck(['>◇<', '>▲<', '>▤<', '>◆<', '>◐<', '>◱<', '>◈<'].every(function (s) { return html.indexOf(s) < 0; }),
     '旧字符图标（◇ ▲ ▤ ◆ ◐ ◱ ◈）已全部移除，不再出现「图标语义不匹配 / 风格杂乱」');
   ck(/\.nav-ico svg,\.nav-gico svg\{[^}]*fill:none[^}]*stroke-width:1\.7/.test(css), '线性描边统一样式已定义（fill:none + stroke-width:1.7 + 圆头圆角）');
@@ -689,6 +689,39 @@ console.log('== 业务模型管理（v0.14） ==');
   ck(/id: 'prep', label: '实例准备（原实际建模）'/.test(eng) && /function kgPrep\(/.test(eng), '实际建模迁移为「知识图谱引擎 → 实例准备」页签（原逻辑与历史记录保留）');
   ck(/模型已发布 ≠ 实例已生成 ≠ 图谱已构建/.test(eng), '页面显式声明「模型已发布 ≠ 实例已生成 ≠ 图谱已构建」');
   ck(/data-view="bizmodel"/.test(html) && /assets\/biz-model\.js/.test(html), 'index.html 新增「业务模型管理」导航项并引入 biz-model.js');
-  ck(/v0\.14（业务模型管理/.test(html), 'index.html 标题与版本号为 v0.14');
+  ck(/v0\.1[0-9]（/.test(html), 'index.html 标题与版本号已随版本递增（v0.14 段）');
   console.log('  —— v0.14 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
+})();
+/* ---------------- v0.15 新增：去掉横向指引 + 移除「备料与执行」自检 ---------------- */
+console.log('== 去横向指引与导航精简（v0.15） ==');
+(function () {
+  var fs = require('fs'), fails = [];
+  function ck(c, l) { if (!c) fails.push(l); console.log('  ' + (c ? 'ok  ' : 'FAIL') + ' ' + l); }
+  var R = function (f) { return fs.readFileSync(__dirname + '/' + f, 'utf8'); };
+  var core = R('ui-core.js'), html = R('../index.html');
+
+  ck(/U\.CHAIN_OFF = true/.test(core) && /if \(U\.CHAIN_OFF !== false\) return '';/.test(core),
+    '横向指引（U.chain）默认关闭：任务链 / 关系指向不再渲染（与页签视觉重复的问题消失）');
+  ck(/U\.chain = function/.test(core) && /\.chain\{/.test(R('theme.css')), 'chain 组件与样式保留未删（需要恢复时置 U.CHAIN_OFF=false）');
+  ck((html.match(/data-gid="exec"/g) || []).length === 0 && !/data-view="execution"/.test(html),
+    '导航已移除「备料与执行」分组及其两个菜单（策略主动备料 / 采购执行）');
+  ck((html.match(/class="nav-group"/g) || []).length === 5, '导航分组由 6 个减为 5 个（业务建模 / 三引擎 / 业务画像 / 分析与策略 / 经营看板）');
+  ck(/data-view="datahub"/.test(html) && /data-view="bizobj"/.test(html) && /data-view="bizmodel"/.test(html),
+    '「业务建模」分组下 3 个菜单保留（数据接入与治理 / 业务对象管理 / 业务模型管理）');
+  ck(/data-view="analytics"/.test(html) && /data-view="strategylab"/.test(html) && /data-view="strategya"/.test(html) &&
+    /data-view="strategyverify"/.test(html) && (html.match(/data-view="strategy" /g) || []).length === 2,
+    '「分析与策略」下 6 个菜单保留（分析模型 / 策略共建 / 策略资产 / 策略验证 / 业务参数与策略参数 / 策略优化与审批）');
+  ck((html.match(/data-view="profile" /g) || []).length === 3, '「业务画像」下 3 个菜单保留（SKU / 材料 / 供应商画像）');
+  ck(/v0\.15（去掉横向指引/.test(html), 'index.html 标题与版本号为 v0.15');
+  ck((R('views-modeling.js').match(/head\('业务对象管理'/g) || []).length === 1,
+    '「业务对象管理」页头不再重复渲染（boHub 内重复 head 已移除，仅保留视图层一处）');
+  ck(/\.drawer\{[^}]*width:clamp\(560px,48vw,860px\)/.test(R('theme.css')) && /@media \(max-width:820px\)\{ \.drawer\{width:94vw\} \}/.test(R('theme.css')),
+    '右侧抽屉宽度全局统一调宽（clamp(560px,48vw,860px) + 窄屏 94vw 兜底，改公共类一处生效全站）');
+  ck(/\.drawer\.drawer-full\{width:min\(1360px,97vw\)\}/.test(R('theme.css')) && /\.drawer-full \.kg-body\{grid-template-columns:1fr 360px\}/.test(R('theme.css')),
+    '专注模式抽屉与内部图谱面板同步加宽（1360px / 右侧辅助面板 360px）');
+  ck(/assets\/flow-map\.html/.test(html) && /class="fm-frame"/.test(html),
+    '左上角「!」弹窗改为承载独立架构图页面（iframe → assets/flow-map.html）');
+  ck(fs.existsSync(__dirname + '/flow-map.html'), '架构图页面副本随版本目录自带（assets/flow-map.html）');
+  ck(/\.fm-frame\{/.test(R('theme.css')), 'iframe 承载样式已定义（高度 min(78vh,780px)、圆角、浅底）');
+  console.log('  —— v0.15 自检结论：' + (fails.length ? '存在 ' + fails.length + ' 项失败 ✗ → ' + fails.join('；') : '全部通过 ok'));
 })();

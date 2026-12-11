@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>功能架构图 · 从业务数据到智能策略</title>
+<style>
+  :root {
+    --blue: #2f6bf6;
+    --ink: #1c252e;
+    --t2: #475569;
+    --t3: #8a97a8;
+    --line: #dbe3ec;
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(16, 28, 44, .04), 0 8px 22px rgba(16, 28, 44, .06);
+
+    --c1: #64748b; --c1-bg: #eef2f7; --c1-bd: #dde5ee;   /* 数据与治理 */
+    --c2: #177f8c; --c2-bg: #e7f5f7; --c2-bd: #cfdee2;   /* 业务定义 */
+    --c3: #2f6bf6; --c3-bg: #e8f0ff; --c3-bd: #d4e2fb;   /* 引擎 */
+    --c4: #6b4fd8; --c4-bg: #efeaff; --c4-bd: #ddd6fa;   /* 分析与画像 */
+    --c5: #1b7f63; --c5-bg: #e7f5ee; --c5-bd: #cfe8dd;   /* 策略 */
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 36px 22px 56px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page { max-width: 1240px; margin: 0 auto; }
+
+  .hd { margin-bottom: 20px; }
+  .hd h1 { margin: 0 0 6px; font-size: 25px; letter-spacing: .2px; }
+  .hd p { margin: 0; color: var(--t2); font-size: 13.5px; }
+  .hd .kbd {
+    display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--line); color: var(--t3); font-size: 12px;
+  }
+
+  /* ── 架构主体：左层名 / 中模块 / 右回流 ───────────── */
+  .arch {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) 46px;
+    gap: 12px 14px;
+    align-items: stretch;
+  }
+
+  .rail {
+    grid-column: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; color: var(--t3); font-size: 12.5px; letter-spacing: .5px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 6px; box-shadow: var(--shadow);
+  }
+  .rail .down { color: #b9c6d6; font-size: 15px; line-height: 1; }
+
+  .row { grid-column: 2; display: flex; align-items: stretch; gap: 10px; }
+
+  .blk {
+    flex: 1; min-width: 0;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .blk .head { display: flex; align-items: center; gap: 8px; }
+  .blk .no {
+    flex: none; width: 22px; height: 22px; border-radius: 8px;
+    display: grid; place-items: center;
+    color: #fff; font-size: 12.5px; font-weight: 700;
+  }
+  .blk h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .blk p { margin: 0; color: var(--t2); font-size: 13px; }
+
+  .arw { display: grid; place-items: center; color: #b9c6d6; font-size: 16px; width: 26px; }
+
+  /* 分层配色 */
+  .l1 .blk { background-color: var(--c1-bg); background-image: linear-gradient(180deg, #f1f5f9, #fbfcfe); border-color: var(--c1-bd); }
+  .l1 .no { background: var(--c1); }
+  .l2 .blk { background-color: var(--c2-bg); background-image: linear-gradient(180deg, #eaf7f9, #fbfefe); border-color: var(--c2-bd); }
+  .l2 .no { background: var(--c2); }
+  .l3 .blk { background-color: var(--c3-bg); background-image: linear-gradient(180deg, #ecf2ff, #fafcff); border-color: var(--c3-bd); }
+  .l3 .no { background: var(--c3); }
+  .l4 .blk { background-color: var(--c4-bg); background-image: linear-gradient(180deg, #f1eeff, #fbfaff); border-color: var(--c4-bd); }
+  .l4 .no { background: var(--c4); }
+  .l5 .blk { background-color: var(--c5-bg); background-image: linear-gradient(180deg, #eaf7f1, #fbfefc); border-color: var(--c5-bd); }
+  .l5 .no { background: var(--c5); }
+
+  /* 回流闭环（⑪ → ⑦ 分析 / ⑩ 策略） */
+  .fb { grid-column: 3; grid-row: 4 / 6; position: relative; }
+  .fb .line {
+    position: absolute; left: 50%; top: 14px; bottom: 14px;
+    border-left: 2px dashed #c7d2e0;
+  }
+  .fb .line::before {
+    content: ""; position: absolute; left: -6px; top: -9px;
+    border: 5px solid transparent; border-bottom-color: #c7d2e0;
+  }
+  .fb .txt {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    writing-mode: vertical-rl; font-size: 11.5px; color: var(--t3);
+    background: var(--bg); padding: 6px 0; letter-spacing: 1px;
+  }
+
+  .cap { margin: 16px 0 0; color: var(--t3); font-size: 12.5px; }
+
+  @media (max-width: 900px) {
+    .arch { grid-template-columns: 1fr; }
+    .rail { grid-column: 1; flex-direction: row; }
+    .rail .down { transform: rotate(-90deg); }
+    .row { grid-column: 1; flex-wrap: wrap; }
+    .blk { flex: 1 1 240px; }
+    .arw { display: none; }
+    .fb { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hd">
+    <h1>从业务数据到智能策略</h1>
+    <p>11 个功能模块，按「数据 → 业务定义 → 引擎 → 分析与画像 → 策略」五层组织，末端回流闭环<span class="kbd">功能架构图</span></p>
+  </header>
+
+  <section class="arch">
+    <!-- 第 1 层：数据接入与治理 -->
+    <div class="rail" style="grid-row: 1">数据与治理<div class="down">↓</div></div>
+    <div class="row l1" style="grid-row: 1">
+      <div class="blk">
+        <div class="head"><span class="no">1</span><h3>数据接入与治理</h3></div>
+        <p>接入 SAP 等业务系统，完成字段映射、清洗、质量检查。</p>
+      </div>
+    </div>
+
+    <!-- 第 2 层：业务定义 -->
+    <div class="rail" style="grid-row: 2">业务定义<div class="down">↓</div></div>
+    <div class="row l2" style="grid-row: 2">
+      <div class="blk">
+        <div class="head"><span class="no">2</span><h3>业务对象管理</h3></div>
+        <p>定义材料、供应商、SKU、采购订单、库存记录等业务对象。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">3</span><h3>业务模型管理</h3></div>
+        <p>按采购、库存、生产等业务主题，组织对象及其业务关系。</p>
+      </div>
+    </div>
+
+    <!-- 第 3 层：引擎 -->
+    <div class="rail" style="grid-row: 3">引擎<div class="down">↓</div></div>
+    <div class="row l3" style="grid-row: 3">
+      <div class="blk">
+        <div class="head"><span class="no">4</span><h3>数据引擎</h3></div>
+        <p>执行数据同步、转换、处理，形成可追溯的数据版本。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">5</span><h3>指标引擎</h3></div>
+        <p>定义、计算和管理业务指标及指标之间的计算依赖关系。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">6</span><h3>知识图谱引擎</h3></div>
+        <p>依据已发布业务模型，把业务对象、实际关系和指标组织成知识网络。</p>
+      </div>
+    </div>
+
+    <!-- 第 4 层：分析与画像 -->
+    <div class="rail" style="grid-row: 4">分析与画像<div class="down">↓</div></div>
+    <div class="row l4" style="grid-row: 4">
+      <div class="blk">
+        <div class="head"><span class="no">7</span><h3>分析模型</h3></div>
+        <p>基于有效图谱运行 ABC、XYZ、卡拉杰克等分析模型。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">8</span><h3>业务画像</h3></div>
+        <p>形成 SKU、材料、供应商三类画像，综合呈现业务特征。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">9</span><h3>分类分级与标签确认</h3></div>
+        <p>展示分析分布，由业务人员确认、调整并固化分类标签。</p>
+      </div>
+    </div>
+
+    <!-- 第 5 层：策略 -->
+    <div class="rail" style="grid-row: 5">策略</div>
+    <div class="row l5" style="grid-row: 5">
+      <div class="blk">
+        <div class="head"><span class="no">10</span><h3>策略生成与管理</h3></div>
+        <p>综合画像、模型结果、业务约束，生成结构化业务策略。</p>
+      </div>
+      <span class="arw">→</span>
+      <div class="blk">
+        <div class="head"><span class="no">11</span><h3>策略应用与反馈</h3></div>
+        <p>向计划、采购、仓储 Agent 提供策略，并根据执行结果持续优化。</p>
+      </div>
+    </div>
+
+    <!-- 右侧回流闭环 -->
+    <div class="fb" aria-hidden="true">
+      <span class="line"></span>
+      <span class="txt">执行结果回流 · 持续优化</span>
+    </div>
+  </section>
+
+  <p class="cap">说明：①~⑪ 为功能模块，箭头表示自上而下的功能依赖；右侧虚线为⑪ 执行结果的回流（持续优化）。</p>
+</main>
+</body>
+</html>

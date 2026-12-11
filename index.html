@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI采购与供应链策略平台 · v0.14（业务模型管理：模型目录 / 设计 / 跨模型关联 / 检查发布 · 演示数据）</title>
-<link rel="stylesheet" href="assets/theme.css?v=20261211i1">
+<title>AI采购与供应链策略平台 · v0.15（去掉横向指引 + 移除备料与执行 · 演示数据）</title>
+<link rel="stylesheet" href="assets/theme.css?v=20261211j3">
 </head>
 <body>
 <div class="wrap">
@@ -56,13 +56,6 @@
           <div class="nav-item nav-sub" data-view="strategy" data-tab="opt"><span class="nav-label">策略优化与审批</span></div>
         </div>
       </div>
-      <div class="nav-group" data-gid="exec">
-        <div class="nav-ghead" title="备料与执行（策略主动备料 / 采购执行）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M12 2.8c2.9 1.9 4.6 4.8 4.6 8.4l-2.4 2.4H9.8L7.4 11.2c0-3.6 1.7-6.5 4.6-8.4z"/><circle cx="12" cy="9.6" r="1.5"/><path d="M9.8 13.6L8.2 18l2.6-1M14.2 13.6L15.8 18l-2.6-1"/></svg></span><span class="nav-gname">备料与执行</span><span class="nav-gcaret">▸</span></div>
-        <div class="nav-gbody">
-          <div class="nav-item nav-sub" data-view="execution" data-tab="prep"><span class="nav-label">策略主动备料</span></div>
-          <div class="nav-item nav-sub" data-view="execution" data-tab="exe"><span class="nav-label">采购执行</span></div>
-        </div>
-      </div>
       <div class="nav-group" data-gid="board">
         <div class="nav-ghead" title="经营看板（采购经营指标与下钻）"><span class="nav-gico"><svg viewBox="0 0 24 24"><path d="M4.2 17.2a8 8 0 1 1 15.6 0"/><path d="M12 17.2l3.9-4.9"/><circle cx="12" cy="17.2" r="1.5"/></svg></span><span class="nav-gname">经营看板</span><span class="nav-gcaret">▸</span></div>
         <div class="nav-gbody">
@@ -100,25 +93,25 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/mock-data.js?v=20261211i1"></script>
-<script src="assets/models.js?v=20261211i1"></script>
-<script src="assets/biz-data.js?v=20261211i1"></script>
-<script src="assets/object-templates.js?v=20261211i1"></script>
-<script src="assets/engines.js?v=20261211i1"></script>
-<script src="assets/ui-core.js?v=20261211i1"></script>
-<script src="assets/views-ai.js?v=20261211i1"></script>
-<script src="assets/views-model.js?v=20261211i1"></script>
-<script src="assets/views-graph.js?v=20261211i1"></script>
-<script src="assets/views-modeling.js?v=20261211i1"></script>
-<script src="assets/biz-model.js?v=20261211i1"></script>
-<script src="assets/views-engines.js?v=20261211i1"></script>
-<script src="assets/strategy-lab.js?v=20261211i1"></script>
-<script src="assets/model-lab.js?v=20261211i1"></script>
-<script src="assets/views-profile.js?v=20261211i1"></script>
-<script src="assets/views-strategy.js?v=20261211i1"></script>
-<script src="assets/views-strategy-assets.js?v=20261211i1"></script>
-<script src="assets/views-execution.js?v=20261211i1"></script>
-<script src="assets/views-dashboard.js?v=20261211i1"></script>
+<script src="assets/mock-data.js?v=20261211j3"></script>
+<script src="assets/models.js?v=20261211j3"></script>
+<script src="assets/biz-data.js?v=20261211j3"></script>
+<script src="assets/object-templates.js?v=20261211j3"></script>
+<script src="assets/engines.js?v=20261211j3"></script>
+<script src="assets/ui-core.js?v=20261211j3"></script>
+<script src="assets/views-ai.js?v=20261211j3"></script>
+<script src="assets/views-model.js?v=20261211j3"></script>
+<script src="assets/views-graph.js?v=20261211j3"></script>
+<script src="assets/views-modeling.js?v=20261211j3"></script>
+<script src="assets/biz-model.js?v=20261211j3"></script>
+<script src="assets/views-engines.js?v=20261211j3"></script>
+<script src="assets/strategy-lab.js?v=20261211j3"></script>
+<script src="assets/model-lab.js?v=20261211j3"></script>
+<script src="assets/views-profile.js?v=20261211j3"></script>
+<script src="assets/views-strategy.js?v=20261211j3"></script>
+<script src="assets/views-strategy-assets.js?v=20261211j3"></script>
+<script src="assets/views-execution.js?v=20261211j3"></script>
+<script src="assets/views-dashboard.js?v=20261211j3"></script>
 <script>
 (function () {
   'use strict';
@@ -204,7 +197,13 @@
       '<div class="fm-draw"><div class="fm-title">从业务数据到智能决策</div><div class="fm-cols">' + body + '</div>' +
       '<div class="fm-foot">业务对象是积木 · 业务模型是按业务领域组织的关系网络 · 知识图谱依据模型蓝图与真实数据构建</div></div></div>';
   };
-  U.$('#flowInfo').onclick = function () { U.modal({ title: '从业务数据到智能决策（平台整体架构）', body: U.flowMap(), width: 'min(1200px, 95vw)' }); };
+  /* v0.15：感叹号弹窗内容改为独立架构图页面
+   * 来源：ui-lab/strategy-mgmt/功能架构图-从业务数据到智能策略.html（已复制为本目录 assets/flow-map.html）
+   * 说明：用 iframe 承载，完整保留该页面的样式、响应式布局与 11 个模块 / 5 层 + 回流闭环的呈现。 */
+  U.flowMap = function () {
+    return '<div class="flowmap-frame"><iframe class="fm-frame" src="assets/flow-map.html" title="功能架构图 · 从业务数据到智能策略"></iframe></div>';
+  };
+  U.$('#flowInfo').onclick = function () { U.modal({ title: '功能架构图 · 从业务数据到智能策略', body: U.flowMap(), width: 'min(1320px, 96vw)' }); };
   U.$('#modalClose').onclick = U.closeModal;
   U.$('#modalMask').onclick = U.closeModal;
   // v0.11：加载本地保存的「对象启用 / 自定义分组 / 扩展属性 / 模板升级」状态

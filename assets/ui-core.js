@@ -463,7 +463,11 @@
     }).join('') + '</div>';
   };
 
+  /* v0.15：横向指引默认关闭——它与紧随其后的页签在视觉上重复、显得繁乱（用户要求去掉）。
+   * 需要恢复时把 U.CHAIN_OFF 置为 false 即可（组件与各页面调用保留，不删代码）。 */
+  U.CHAIN_OFF = true;
   U.chain = function (spec) {
+    if (U.CHAIN_OFF !== false) return '';
     spec = spec || {};
     var kind = spec.kind === 'task' ? 'task' : 'rel';
     var nodes = spec.nodes || [];

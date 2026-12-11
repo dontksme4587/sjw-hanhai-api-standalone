@@ -155,10 +155,9 @@
       { label: '企业已启用对象', value: st.enabled, sub: '未启用 ' + st.notEnabled + ' 个模板' },
       { label: '企业自定义分组', value: st.groups, sub: '未分组 ' + st.ungrouped + ' 个' },
       { label: '待升级模板', value: st.newVersion, tone: st.newVersion ? 'warn' : 'ok', sub: st.newVersion ? '不自动覆盖' : '均最新' }]);
-    return head('业务对象管理', '选择企业要管理的业务对象并组织分组；模板启用后仍需数据映射与实际建模。', [U.tag('业务建模', 'b'), DEMO],
-      '选择企业需要管理的业务对象，建立统一业务语义。<br><b>平台模板 ≠ 企业对象</b>：启用模板只生成「未映射」的企业对象，实例要由数据映射与实际建模形成。<br>' +
-      '<b>对象分组 ≠ 业务分类</b>：分组只影响目录组织方式；材料分类 / 供应商分类（实例分类）与分析模型标签（ABC / XYZ / 卡拉杰克）不在本页维护。') +
-      '<div class="actions" style="margin-bottom:10px">' + subTab(sub) + '<span style="flex:1"></span>' +
+    /* v0.15：页头（标题 + 一句话 + 页面说明 + 任务链）由 bizobj 视图统一提供，
+     * 此处不再重复渲染标题与说明，避免同一标题在一次渲染里出现两次。 */
+    return '<div class="actions" style="margin-bottom:10px">' + subTab(sub) + '<span style="flex:1"></span>' +
       '<span class="btn ghost sm" data-bohub="reset">恢复初始演示态</span>' +
       '<span class="ev-note">操作会写入浏览器本地存储（localStorage），刷新后保留；可随时恢复。</span></div>' +
       kpis + '<div style="margin-top:14px">' + (sub === 'std' ? boStdLib() : boMyObjs()) + '</div>' +
